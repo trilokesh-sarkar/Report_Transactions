@@ -2,11 +2,7 @@ import streamlit as st
 from utils.filter_state import persistent_multiselect, reset_filter_button
 import pandas as pd
 from utils.github_storage import read_csv
-from utils.auth import require_google_login
 import os
-
-st.set_page_config(layout="wide")
-require_google_login()
 
 # -----------------------------------------------------------
 # LOAD CSS
@@ -16,6 +12,7 @@ if os.path.exists(css_path):
     with open(css_path) as f:
         st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
 
+st.set_page_config(layout="wide")
 st.title("📊 Spending Insights")
 
 # -----------------------------------------------------------

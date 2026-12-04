@@ -8,7 +8,6 @@ import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
 from app import prepare_main_dataframe, render_sidebar_filters
-from utils.auth import require_google_login
 
 # Try to import GitHub storage utilities, but handle gracefully if they don't exist
 try:
@@ -448,7 +447,6 @@ st.set_page_config(
     page_title="EMI Analysis",
     page_icon="💰",
 )
-require_google_login()
 
 css_path = ".streamlit/styles.css"
 if os.path.exists(css_path):
