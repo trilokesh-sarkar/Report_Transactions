@@ -73,6 +73,9 @@ DB_HOST=localhost
 DB_PORT=5432  
 DB_NAME=finance_db  
 APP_PASSWORD=your_dashboard_login_password  
+APP_SESSION_SECRET=generate_a_long_random_secret
+
+Generate `APP_SESSION_SECRET` with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. The optional “Remember this device for 24 hours” sign-in stores a random device token, not the password. For hosted deployments, add both `APP_PASSWORD` and `APP_SESSION_SECRET` to the host's secrets.
 
 -------------------------------------------------------
 
@@ -152,6 +155,9 @@ DB_HOST=localhost
 DB_PORT=5432
 DB_NAME=finance_db
 APP_PASSWORD=your_secret_password_here
+APP_SESSION_SECRET=generate_a_long_random_secret
+
+For the 24-hour device session, set a strong random `APP_SESSION_SECRET` locally and in deployment secrets.
 
 ---
 

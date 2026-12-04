@@ -40,6 +40,7 @@ stan_cache/
 *.xls
 *.db
 *.sqlite
+*.sqlite3
 *.zip
 
 # If you want to track sample data, remove the above filter
