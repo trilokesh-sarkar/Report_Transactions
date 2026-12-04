@@ -83,6 +83,7 @@ def get_income(month):
 # 🔮 CURRENT MONTH FORECAST (FROM DAILY ML MODEL)
 # =======================================================================
 
+@st.cache_data(ttl=300, show_spinner=False)
 def get_current_month_forecast(
     filtered,
     DAILY_MODEL_PATH="models/daily_forecast_model.pkl"

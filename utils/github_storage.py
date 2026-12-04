@@ -2,6 +2,7 @@ import base64
 import os
 import requests
 import pandas as pd
+import streamlit as st
 from io import StringIO
 from zoneinfo import ZoneInfo
 from dotenv import load_dotenv
@@ -186,6 +187,7 @@ def apply_recurring_transactions(df: pd.DataFrame) -> pd.DataFrame:
 # -----------------------------------------------------------
 # READ CSV
 # -----------------------------------------------------------
+@st.cache_data(ttl=300, show_spinner=False)
 def read_csv():
     df = _read_csv_from_path(TRANSACTIONS_FILE_PATH)
     df = apply_recurring_transactions(df)
@@ -209,7 +211,11 @@ def read_chat_history_csv():
 # WRITE CSV
 # -----------------------------------------------------------
 def write_csv(df, message="update csv"):
-    return _write_csv_to_path(df, TRANSACTIONS_FILE_PATH, message)
+    changed = _write_csv_to_path(df, TRANSACTIONS_FILE_PATH, message)
+    if changed:
+        # The cached dataframe must not outlive a transaction edit made by this app.
+        read_csv.clear()
+    return changed
 
 
 def write_savings_csv(df, message="update monthly savings csv"):
