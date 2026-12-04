@@ -1,5 +1,6 @@
 import streamlit as st
 from dotenv import load_dotenv
+from utils.auth import require_google_login
 
 from app import (
     apply_sidebar_filters,
@@ -27,6 +28,7 @@ def render_context_snapshot(finance_context):
 def main():
     load_dotenv(dotenv_path=".env", override=False)
     st.set_page_config(page_title="AI Chatbot", page_icon="🤖", layout="wide")
+    require_google_login()
     load_custom_css()
 
     st.title("🤖 Finance AI Chatbot")

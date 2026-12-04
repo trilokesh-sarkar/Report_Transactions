@@ -17,7 +17,7 @@ featuring expense logging, insights, forecasting and export options — all insi
 🚀 Features
 
 • Store expenses securely in PostgreSQL  
-• Password-protected access  
+• Google sign-in with an authorized email allowlist
 • Add expenses via UI form  
 • KPI dashboard (Total Spend, Avg Spend, Txn Count)  
 • Filtering by year/month/category/account  
@@ -72,7 +72,16 @@ DB_PASSWORD=your_password
 DB_HOST=localhost  
 DB_PORT=5432  
 DB_NAME=finance_db  
-APP_PASSWORD=your_dashboard_login_password  
+ALLOWED_EMAILS=you@example.com
+
+### Google Sign-In Setup
+
+1. Create an OAuth client in Google Cloud Console and add the app callback URL as an authorized redirect URI. For local use, it is `http://localhost:8501/oauth2callback`.
+2. Copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` and fill in the Google OAuth client ID, client secret, and a long random cookie secret.
+3. Replace `you@example.com` in `allowed_emails` with the Google account permitted to use the dashboard.
+4. For Streamlit hosting, add the same TOML settings to the app's deployment secrets and set `redirect_uri` to the deployed app URL ending in `/oauth2callback`.
+
+Never commit `.streamlit/secrets.toml` or OAuth credentials. Streamlit keeps the login in a signed identity cookie, so a page refresh does not require signing in again.
 
 -------------------------------------------------------
 
@@ -110,7 +119,7 @@ Built for personal finance clarity & future planning. 💡📊
 | Feature | Status |
 |---|---|
 | Add & store expenses in PostgreSQL | ✅ |
-| Password-protected input access | 🔐 |
+| Google sign-in with an authorized email allowlist | 🔐 |
 | Interactive dashboard with monthly filters | 📊 |
 | Export expenses (CSV + Excel) | 📥 |
 | Category-wise spend analysis | 🏷 |
@@ -151,7 +160,7 @@ DB_PASSWORD=your_pg_password
 DB_HOST=localhost
 DB_PORT=5432
 DB_NAME=finance_db
-APP_PASSWORD=your_secret_password_here
+ALLOWED_EMAILS=you@example.com
 
 ---
 

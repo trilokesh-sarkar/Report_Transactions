@@ -5,6 +5,10 @@ import os
 from utils.github_storage import read_csv
 from utils.kpi_dashboard import render_kpis, get_income
 from utils.kpi_drilldown import render_kpi_suite
+from utils.auth import require_google_login
+
+st.set_page_config(layout="wide")
+require_google_login()
 
 DEFAULT_TOTAL_CATEGORY_BUDGET = 20000.0
 DEFAULT_RENT_BUDGET = 7000.0
@@ -82,7 +86,6 @@ if os.path.exists(css_path):
     with open(css_path) as f:
         st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
 
-st.set_page_config(layout="wide")
 st.title("📊 KPI Intelligence Dashboard")
 
 # -----------------------------------------------------------

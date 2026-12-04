@@ -6,6 +6,7 @@ from utils.filter_state import persistent_multiselect, reset_filter_button
 
 from utils.github_storage import read_csv
 from utils.kpi_dashboard import get_income
+from utils.auth import require_google_login
 
 
 def fmt_currency(value: float) -> str:
@@ -20,6 +21,7 @@ def fmt_month(ts: pd.Timestamp) -> str:
 # PAGE CONFIG + CSS
 # -----------------------------------------------------------
 st.set_page_config(layout="wide")
+require_google_login()
 
 css_path = ".streamlit/styles.css"
 if os.path.exists(css_path):

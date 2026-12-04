@@ -1,5 +1,5 @@
 # Streamlit app runtime dependencies
-streamlit>=1.31.0
+streamlit[auth]>=1.66.0
 altair>=5.0.0
 pandas
 numpy<2.0

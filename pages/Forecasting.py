@@ -14,14 +14,16 @@ from utils.forecast_xgboost import (
 )
 from utils.github_storage import read_csv
 from utils.filter_state import persistent_multiselect, reset_filter_button
+from utils.auth import require_google_login
 
+st.set_page_config(layout="wide")
+require_google_login()
 
 css_path = ".streamlit/styles.css"
 if os.path.exists(css_path):
     with open(css_path) as f:
         st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
 
-st.set_page_config(layout="wide")
 st.title("AI Forecasting Intelligence")
 
 
