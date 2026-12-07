@@ -78,6 +78,114 @@ def safe_pct_change(current_value, previous_value):
     return ((current_value - previous_value) / previous_value) * 100
 
 
+@st.cache_data(ttl=3600, show_spinner=False)
+def calculate_filtered_kpi_tables(filtered):
+    """Cache KPI source tables by the exact filtered transaction data."""
+    source = filtered.copy()
+    source["amount"] = pd.to_numeric(source["amount"], errors="coerce").fillna(0.0)
+    source["period"] = pd.to_datetime(source["period"], errors="coerce")
+
+    category_stats = (
+        source.groupby("category")["amount"]
+        .agg(["sum", "count", "mean"])
+        .sort_values("sum", ascending=False)
+    )
+    account_totals = source.groupby("accounts")["amount"].sum().sort_values(ascending=False)
+    monthly_totals = source.groupby("year_month")["amount"].sum().sort_index()
+    return category_stats, account_totals, monthly_totals
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def calculate_historical_kpi_tables(historical_scope, analysis_month, major_categories):
+    """Cache category opportunity and trend calculations for this filter scope."""
+    analysis_month_ts = pd.Timestamp(analysis_month)
+    category_monthly = historical_scope.groupby(["year_month", "category"])["amount"].sum().reset_index()
+    category_monthly["month_ts"] = pd.to_datetime(category_monthly["year_month"])
+
+    if not category_monthly.empty:
+        category_pivot = category_monthly.pivot_table(
+            index="month_ts", columns="category", values="amount", fill_value=0.0
+        ).sort_index()
+        full_month_index = pd.date_range(category_pivot.index.min(), analysis_month_ts, freq="MS")
+        category_pivot = category_pivot.reindex(full_month_index, fill_value=0.0)
+    else:
+        category_pivot = pd.DataFrame(index=pd.DatetimeIndex([analysis_month_ts]))
+
+    analysis_month_label = analysis_month_ts.strftime("%Y-%m")
+    analysis_month_position = (
+        category_pivot.index.get_loc(analysis_month_ts)
+        if analysis_month_ts in category_pivot.index
+        else len(category_pivot.index) - 1
+    )
+    growth_rows, savings_rows = [], []
+    for category in category_pivot.columns:
+        series = category_pivot[category]
+        latest_value = float(series.iloc[analysis_month_position]) if len(series) else 0.0
+        previous_value = float(series.iloc[analysis_month_position - 1]) if analysis_month_position >= 1 else 0.0
+        growth_amount = latest_value - previous_value
+        if growth_amount > 0:
+            growth_rows.append({
+                "Category": category,
+                "Latest Month Spend": latest_value,
+                "Previous Month Spend": previous_value,
+                "Growth Amount": growth_amount,
+                "Growth %": safe_pct_change(latest_value, previous_value),
+            })
+
+        prior_window = series.iloc[max(analysis_month_position - 3, 0):analysis_month_position]
+        baseline = float(prior_window.mean()) if not prior_window.empty else previous_value
+        possible_saving = max(latest_value - baseline, 0.0)
+        if possible_saving > 0:
+            savings_rows.append({
+                "Category": category,
+                "Latest Month Spend": latest_value,
+                "Baseline Spend": baseline,
+                "Possible Monthly Savings": possible_saving,
+            })
+
+    growth_df = (
+        pd.DataFrame(growth_rows).sort_values("Growth Amount", ascending=False)
+        if growth_rows and analysis_month_position >= 1 else pd.DataFrame()
+    )
+    savings_df = (
+        pd.DataFrame(savings_rows).sort_values("Possible Monthly Savings", ascending=False)
+        if savings_rows else pd.DataFrame()
+    )
+
+    latest_month_transactions = historical_scope[historical_scope["year_month"] == analysis_month_label]
+    repeat_summary = latest_month_transactions.groupby("category").agg(
+        Transactions=("amount", "size"),
+        Active_Days=("period", lambda values: pd.to_datetime(values).dt.date.nunique()),
+        Total_Spend=("amount", "sum"),
+        Avg_Ticket=("amount", "mean"),
+    ).reset_index().rename(columns={"category": "Category"})
+    repeat_threshold = repeat_summary["Transactions"].median() if not repeat_summary.empty else 0
+    avg_ticket_threshold = repeat_summary["Avg_Ticket"].median() if not repeat_summary.empty else 0
+    repeat_candidates = repeat_summary[
+        (repeat_summary["Transactions"] >= max(repeat_threshold, 3))
+        & (repeat_summary["Avg_Ticket"] <= avg_ticket_threshold)
+    ].sort_values(["Transactions", "Total_Spend"], ascending=[False, False])
+
+    trend_rows = []
+    for category in major_categories:
+        series = category_pivot[category] if category in category_pivot.columns else pd.Series(dtype=float)
+        latest_value = float(series.iloc[analysis_month_position]) if len(series) else 0.0
+        previous_value = float(series.iloc[analysis_month_position - 1]) if analysis_month_position >= 1 else 0.0
+        history = series.iloc[:analysis_month_position + 1]
+        trend_rows.append({
+            "Category": category,
+            "Latest Month Spend": latest_value,
+            "MoM Change %": safe_pct_change(latest_value, previous_value),
+            "3-Month Avg": float(series.iloc[max(analysis_month_position - 2, 0):analysis_month_position + 1].mean()) if len(series) else 0.0,
+            "Peak Month": history.idxmax().strftime("%Y-%m") if not history.empty else "-",
+            "Peak Spend": float(history.max()) if not history.empty else 0.0,
+            "Volatility": float(history.std()) if analysis_month_position >= 1 else 0.0,
+        })
+    trend_df = pd.DataFrame(trend_rows)
+
+    return growth_df, savings_df, repeat_candidates, trend_df, analysis_month_label
+
+
 # -----------------------------------------------------------
 # LOAD GLOBAL CSS
 # -----------------------------------------------------------
@@ -165,22 +273,12 @@ total_spend = filtered["amount"].sum()
 txn_count = len(filtered)
 avg_txn = total_spend / txn_count if txn_count else 0
 
-# Most expensive category
-top_cat = (
-    filtered.groupby("category")["amount"]
-    .sum()
-    .sort_values(ascending=False)
-)
+category_stats, top_acc, monthly = calculate_filtered_kpi_tables(filtered)
+top_cat = category_stats["sum"]
 
 top_cat_name = top_cat.index[0] if not top_cat.empty else "-"
 top_cat_value = top_cat.iloc[0] if not top_cat.empty else 0
 top_cat_share = (top_cat_value / total_spend * 100) if total_spend else 0
-
-category_stats = (
-    filtered.groupby("category")["amount"]
-    .agg(["sum", "count", "mean"])
-    .sort_values("sum", ascending=False)
-)
 
 active_categories = int(category_stats.shape[0]) if not category_stats.empty else 0
 top3_share = (category_stats["sum"].head(3).sum() / total_spend * 100) if total_spend else 0
@@ -191,18 +289,9 @@ highest_avg_value = float(category_stats["mean"].max()) if not category_stats.em
 smallest_category = category_stats.index[-1] if not category_stats.empty else "-"
 smallest_category_value = float(category_stats["sum"].iloc[-1]) if not category_stats.empty else 0
 
-# Most active account
-top_acc = (
-    filtered.groupby("accounts")["amount"]
-    .sum()
-    .sort_values(ascending=False)
-)
-
 top_acc_name = top_acc.index[0] if not top_acc.empty else "-"
 top_acc_value = top_acc.iloc[0] if not top_acc.empty else 0
 
-# Monthly burn rate
-monthly = filtered.groupby("year_month")["amount"].sum()
 burn_rate = monthly.mean() if not monthly.empty else 0
 
 # Spending volatility
@@ -346,90 +435,19 @@ historical_scope = historical_filtered[
     pd.to_datetime(historical_filtered["year_month"]) <= analysis_month_ts
 ].copy()
 
-category_monthly = (
-    historical_scope.groupby(["year_month", "category"])["amount"]
-    .sum()
-    .reset_index()
-)
-category_monthly["month_ts"] = pd.to_datetime(category_monthly["year_month"])
-
-if not category_monthly.empty:
-    category_pivot = category_monthly.pivot_table(
-        index="month_ts",
-        columns="category",
-        values="amount",
-        fill_value=0.0,
-    ).sort_index()
-    full_month_index = pd.date_range(category_pivot.index.min(), analysis_month_ts, freq="MS")
-    category_pivot = category_pivot.reindex(full_month_index, fill_value=0.0)
-else:
-    category_pivot = pd.DataFrame(index=pd.DatetimeIndex([analysis_month_ts]))
-
 analysis_month_label = analysis_month_ts.strftime("%Y-%m")
-analysis_month_position = category_pivot.index.get_loc(analysis_month_ts) if analysis_month_ts in category_pivot.index else len(category_pivot.index) - 1
-
-growth_rows = []
-savings_rows = []
-
-for category in category_pivot.columns:
-    series = category_pivot[category]
-    latest_value = float(series.iloc[analysis_month_position]) if len(series) > 0 else 0.0
-    previous_value = float(series.iloc[analysis_month_position - 1]) if analysis_month_position >= 1 else 0.0
-    growth_amount = latest_value - previous_value
-    growth_pct = safe_pct_change(latest_value, previous_value)
-
-    if growth_amount > 0:
-        growth_rows.append(
-            {
-                "Category": category,
-                "Latest Month Spend": latest_value,
-                "Previous Month Spend": previous_value,
-                "Growth Amount": growth_amount,
-                "Growth %": growth_pct,
-            }
-        )
-
-    prior_window = series.iloc[max(analysis_month_position - 3, 0):analysis_month_position]
-    baseline = float(prior_window.mean()) if not prior_window.empty else previous_value
-    possible_saving = max(latest_value - baseline, 0.0)
-
-    if possible_saving > 0:
-        savings_rows.append(
-            {
-                "Category": category,
-                "Latest Month Spend": latest_value,
-                "Baseline Spend": baseline,
-                "Possible Monthly Savings": possible_saving,
-            }
-        )
-
-growth_df = (
-    pd.DataFrame(growth_rows).sort_values("Growth Amount", ascending=False)
-    if growth_rows and analysis_month_position >= 1
-    else pd.DataFrame()
+major_categories = category_stats.head(5).index.tolist()
+(
+    growth_df,
+    savings_df,
+    repeat_candidates,
+    trend_df,
+    analysis_month_label,
+) = calculate_historical_kpi_tables(
+    historical_scope,
+    analysis_month_label,
+    major_categories,
 )
-savings_df = pd.DataFrame(savings_rows).sort_values("Possible Monthly Savings", ascending=False) if savings_rows else pd.DataFrame()
-
-latest_month_transactions = historical_scope[historical_scope["year_month"] == analysis_month_label].copy()
-repeat_summary = (
-    latest_month_transactions.groupby("category")
-    .agg(
-        Transactions=("amount", "size"),
-        Active_Days=("period", lambda s: pd.to_datetime(s).dt.date.nunique()),
-        Total_Spend=("amount", "sum"),
-        Avg_Ticket=("amount", "mean"),
-    )
-    .reset_index()
-    .rename(columns={"category": "Category"})
-)
-
-repeat_threshold = repeat_summary["Transactions"].median() if not repeat_summary.empty else 0
-avg_ticket_threshold = repeat_summary["Avg_Ticket"].median() if not repeat_summary.empty else 0
-
-repeat_candidates = repeat_summary[
-    (repeat_summary["Transactions"] >= max(repeat_threshold, 3))
-    & (repeat_summary["Avg_Ticket"] <= avg_ticket_threshold)
-].sort_values(["Transactions", "Total_Spend"], ascending=[False, False])
 
 top_growth_category = growth_df.iloc[0]["Category"] if not growth_df.empty else "-"
 top_growth_amount = float(growth_df.iloc[0]["Growth Amount"]) if not growth_df.empty else 0.0
@@ -481,26 +499,7 @@ with tab3:
 # -----------------------------------------------------------
 st.markdown("### 📈 Category Trend KPIs")
 
-major_categories = category_stats.head(5).index.tolist()
-trend_rows = []
 
-for category in major_categories:
-    series = category_pivot[category] if category in category_pivot.columns else pd.Series(dtype=float)
-    latest_value = float(series.iloc[analysis_month_position]) if len(series) > 0 else 0.0
-    previous_value = float(series.iloc[analysis_month_position - 1]) if analysis_month_position >= 1 else 0.0
-    trend_rows.append(
-        {
-            "Category": category,
-            "Latest Month Spend": latest_value,
-            "MoM Change %": safe_pct_change(latest_value, previous_value),
-            "3-Month Avg": float(series.iloc[max(analysis_month_position - 2, 0):analysis_month_position + 1].mean()) if not series.empty else 0.0,
-            "Peak Month": series.iloc[:analysis_month_position + 1].idxmax().strftime("%Y-%m") if not series.empty else "-",
-            "Peak Spend": float(series.iloc[:analysis_month_position + 1].max()) if not series.empty else 0.0,
-            "Volatility": float(series.iloc[:analysis_month_position + 1].std()) if analysis_month_position >= 1 else 0.0,
-        }
-    )
-
-trend_df = pd.DataFrame(trend_rows)
 trend_display = trend_df.copy()
 for column in ["Latest Month Spend", "MoM Change %", "3-Month Avg", "Peak Spend", "Volatility"]:
     trend_display[column] = trend_display[column].round(2)
@@ -516,4 +515,4 @@ st.dataframe(trend_display, width="stretch", height=260)
 # KPI RENDER (your original KPIs)
 # -----------------------------------------------------------
 render_kpis(filtered=filtered, df=df, MONTHLY_BUDGET=20000)
-render_kpi_suite(filtered, get_income, persisted_cache=get_kpi_chart_cache(df))
+render_kpi_suite(filtered, get_income, cache_loader=lambda: get_kpi_chart_cache(df))

@@ -167,8 +167,14 @@ def render_page_header():
 
 
 def render_quick_navigation():
-    st.sidebar.markdown("### Quick Access")
-    st.sidebar.page_link("pages/Forecasting.py", label="Open Forecasting", icon="📈")
+    st.sidebar.markdown("### Pages")
+    st.sidebar.page_link("app.py", label="Overview", icon="🏠")
+    st.sidebar.page_link("pages/KPI_Dashboard.py", label="KPI Dashboard", icon="📊")
+    st.sidebar.page_link("pages/Spending_Insights.py", label="Spending Insights", icon="💸")
+    st.sidebar.page_link("pages/Monthly_Deep_Dive.py", label="Monthly Spend Summary", icon="🗓️")
+    st.sidebar.page_link("pages/Behavior_Analysis.py", label="Behavior Analysis", icon="🧭")
+    st.sidebar.page_link("pages/Forecasting.py", label="Forecasting", icon="📈")
+    st.sidebar.page_link("pages/EMI_Analysis.py", label="EMI Analysis", icon="🏦")
 
 
 def prepare_main_dataframe():
@@ -638,7 +644,8 @@ def main():
     render_transactions_section(filtered)
     render_delete_section(df)
     render_kpis(filtered=filtered, df=df, MONTHLY_BUDGET=MONTHLY_BUDGET)
-    render_goal_tracking(df)
+    if st.toggle("Show savings goals and projections", value=False, key="show_goal_tracking"):
+        render_goal_tracking(df)
 
 
 if __name__ == "__main__":

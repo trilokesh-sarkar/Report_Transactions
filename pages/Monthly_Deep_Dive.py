@@ -2,346 +2,215 @@ import os
 
 import pandas as pd
 import streamlit as st
-from utils.filter_state import persistent_multiselect, reset_filter_button
 
-from utils.github_storage import read_csv
-from utils.kpi_dashboard import get_income
 from utils.auth import require_password
+from utils.filter_state import persistent_multiselect, reset_filter_button
+from utils.github_storage import read_csv
+
+
+MONTHLY_BUDGET = 20000.0
 
 
 def fmt_currency(value: float) -> str:
     return f"INR {value:,.0f}"
 
 
-def fmt_month(ts: pd.Timestamp) -> str:
-    return ts.strftime("%b %Y")
+@st.cache_data(ttl=3600, show_spinner=False)
+def calculate_month_summary(source: pd.DataFrame, selected_month: str):
+    """Cache monthly KPIs and chart tables by transaction filters and month."""
+    data = source.copy()
+    data["period"] = pd.to_datetime(data["period"], errors="coerce")
+    data["amount"] = pd.to_numeric(data["amount"], errors="coerce").fillna(0.0)
+    data = data.dropna(subset=["period"])
+    data["year_month"] = data["period"].dt.to_period("M").astype(str)
+
+    current_month = data[data["year_month"] == selected_month].copy()
+    if current_month.empty:
+        return None
+
+    selected_start = pd.Period(selected_month, freq="M").start_time
+    previous_month = (pd.Period(selected_month, freq="M") - 1).strftime("%Y-%m")
+    previous_spend = float(data.loc[data["year_month"] == previous_month, "amount"].sum())
+    current_spend = float(current_month["amount"].sum())
+    previous_exists = bool((data["year_month"] == previous_month).any())
+    mom_change = (
+        (current_spend - previous_spend) / previous_spend * 100
+        if previous_exists and previous_spend > 0 else None
+    )
+
+    category_summary = (
+        current_month.groupby("category")["amount"]
+        .agg(Total_Spend="sum", Transactions="size", Average_Transaction="mean")
+        .sort_values("Total_Spend", ascending=False)
+    )
+    category_summary["Share_%"] = (
+        category_summary["Total_Spend"] / current_spend * 100 if current_spend else 0.0
+    )
+    category_summary = category_summary.reset_index().rename(columns={"category": "Category"})
+
+    daily_summary = (
+        current_month.assign(day=current_month["period"].dt.normalize())
+        .groupby("day")["amount"].sum().sort_index()
+    )
+    month_end = selected_start + pd.offsets.MonthEnd(0)
+    monthly_trend = (
+        data[data["period"] <= month_end]
+        .groupby("year_month")["amount"].sum().sort_index().tail(12)
+    )
+
+    summary = {
+        "month": selected_month,
+        "total_spend": current_spend,
+        "previous_spend": previous_spend if previous_exists else None,
+        "mom_change": mom_change,
+        "transaction_count": int(len(current_month)),
+        "average_transaction": float(current_month["amount"].mean()),
+        "active_day_average": current_spend / max(daily_summary.size, 1),
+        "active_days": int(daily_summary.size),
+        "top_category": str(category_summary.iloc[0]["Category"]),
+        "top_category_spend": float(category_summary.iloc[0]["Total_Spend"]),
+        "top_category_share": float(category_summary.iloc[0]["Share_%"]),
+        "highest_spend_day": daily_summary.idxmax(),
+        "highest_spend_day_total": float(daily_summary.max()),
+        "budget_used_pct": current_spend / MONTHLY_BUDGET * 100,
+        "budget_remaining": MONTHLY_BUDGET - current_spend,
+    }
+    return summary, category_summary, daily_summary, monthly_trend
 
 
-# -----------------------------------------------------------
-# PAGE CONFIG + CSS
-# -----------------------------------------------------------
-st.set_page_config(layout="wide")
+st.set_page_config(page_title="Monthly Spend Summary", layout="wide")
 require_password()
 
 css_path = ".streamlit/styles.css"
 if os.path.exists(css_path):
-    with open(css_path) as f:
-        st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
+    with open(css_path, encoding="utf-8") as css_file:
+        st.markdown(f"<style>{css_file.read()}</style>", unsafe_allow_html=True)
 
-st.title("Monthly Deep Dive - Smart Analytics")
+st.title("Monthly Spend Summary")
+st.caption("A focused view of monthly spending, changes, categories, and daily activity.")
 
-
-# -----------------------------------------------------------
-# LOAD DATA
-# -----------------------------------------------------------
-df = read_csv()
-df["period"] = pd.to_datetime(df["period"])
+df = read_csv().copy()
+df["period"] = pd.to_datetime(df["period"], errors="coerce")
 df["year_month"] = df["period"].dt.to_period("M").astype(str)
+df = df.dropna(subset=["period", "year_month"])
 
-
-# -----------------------------------------------------------
-# SIDEBAR FILTERS
-# -----------------------------------------------------------
-st.sidebar.markdown("### Filters")
-
-c1, c2 = st.sidebar.columns(2)
-
-with c1:
-    f_year = persistent_multiselect("Year", sorted(df.year.unique(), reverse=True), "years")
-    f_acc = persistent_multiselect("Account", sorted(df.accounts.unique()), "accounts")
-
-with c2:
-    f_month = persistent_multiselect("Month", sorted(df.year_month.unique(), reverse=True), "months")
-    include_cat = persistent_multiselect(
-        "Include Category",
-        sorted(df.category.unique()),
-        "include_categories",
-        placeholder="Select categories...",
+st.sidebar.markdown("### Monthly Summary Filters")
+filter_col1, filter_col2 = st.sidebar.columns(2)
+with filter_col1:
+    selected_years = persistent_multiselect(
+        "Year", sorted(df["year"].dropna().unique(), reverse=True), "years"
     )
-    exclude_cat = persistent_multiselect(
-        "Exclude Category",
-        sorted(df.category.unique()),
-        "exclude_categories",
-        placeholder="Select categories...",
+    selected_accounts = persistent_multiselect(
+        "Account", sorted(df["accounts"].dropna().unique()), "accounts"
+    )
+with filter_col2:
+    include_categories = persistent_multiselect(
+        "Include category", sorted(df["category"].dropna().unique()),
+        "include_categories", placeholder="All categories",
+    )
+    exclude_categories = persistent_multiselect(
+        "Exclude category", sorted(df["category"].dropna().unique()),
+        "exclude_categories", placeholder="None",
     )
 
 reset_filter_button()
 
-st.sidebar.markdown("### Savings Settings")
-income_mode = st.sidebar.radio(
-    "Income Source",
-    ["Use mapped income", "Use custom monthly income"],
-    index=0,
-)
+comparison_source = df.copy()
+if selected_accounts:
+    comparison_source = comparison_source[comparison_source["accounts"].isin(selected_accounts)]
+if include_categories:
+    comparison_source = comparison_source[comparison_source["category"].isin(include_categories)]
+if exclude_categories:
+    comparison_source = comparison_source[~comparison_source["category"].isin(exclude_categories)]
 
-custom_monthly_income = None
-if income_mode == "Use custom monthly income":
-    custom_monthly_income = st.sidebar.number_input(
-        "Monthly Income",
-        min_value=0.0,
-        value=25000.0,
-        step=500.0,
-    )
+visible_months_source = comparison_source.copy()
+if selected_years:
+    visible_months_source = visible_months_source[visible_months_source["year"].isin(selected_years)]
 
-
-# -----------------------------------------------------------
-# APPLY FILTERS
-# -----------------------------------------------------------
-filtered = df.copy()
-
-if f_year:
-    filtered = filtered[filtered.year.isin(f_year)]
-if f_month:
-    filtered = filtered[filtered.year_month.isin(f_month)]
-if f_acc:
-    filtered = filtered[filtered.accounts.isin(f_acc)]
-if include_cat:
-    filtered = filtered[filtered.category.isin(include_cat)]
-if exclude_cat:
-    filtered = filtered[~filtered.category.isin(exclude_cat)]
-
-if filtered.empty:
-    st.warning("No data available after applying filters.")
+month_options = sorted(visible_months_source["year_month"].dropna().unique(), reverse=True)
+if not month_options:
+    st.warning("No data available after applying these filters.")
     st.stop()
 
-
-# -----------------------------------------------------------
-# AGGREGATIONS
-# -----------------------------------------------------------
-monthly_df = (
-    filtered.groupby("year_month", as_index=False)["amount"]
-    .sum()
-    .rename(columns={"amount": "spend"})
-)
-monthly_df["year_month"] = pd.to_datetime(monthly_df["year_month"])
-monthly_df = monthly_df.sort_values("year_month").reset_index(drop=True)
-
-monthly = monthly_df.set_index("year_month")["spend"]
-total_spend = float(monthly.sum())
-months_count = len(monthly)
-
-best_month_ts = monthly.idxmin()
-worst_month_ts = monthly.idxmax()
-best_month_value = float(monthly.min())
-worst_month_value = float(monthly.max())
-
-monthly_avg = float(monthly.mean())
-volatility = float(monthly.std()) if months_count > 1 else 0.0
-consistency = max(0.0, 100 - ((volatility / monthly_avg) * 100)) if monthly_avg > 0 else 0.0
-
-latest_spend = float(monthly.iloc[-1])
-prev_spend = float(monthly.iloc[-2]) if months_count > 1 else None
-
-if prev_spend and prev_spend != 0:
-    mom_growth_pct = ((latest_spend - prev_spend) / prev_spend) * 100
-else:
-    mom_growth_pct = None
-
-
-# Category insights
-cat_share = filtered.groupby("category")["amount"].sum().sort_values(ascending=False)
-top_cat_name = cat_share.index[0]
-top_cat_spend = float(cat_share.iloc[0])
-top_cat_share_pct = (top_cat_spend / total_spend * 100) if total_spend > 0 else 0.0
-top3_share_pct = (cat_share.head(3).sum() / total_spend * 100) if total_spend > 0 else 0.0
-active_categories = int(cat_share.size)
-
-cat_monthly = (
-    filtered.groupby(["year_month", "category"], as_index=False)["amount"]
-    .sum()
-    .rename(columns={"amount": "spend"})
-)
-cat_monthly["year_month"] = pd.to_datetime(cat_monthly["year_month"])
-cat_pivot = cat_monthly.pivot_table(
-    index="year_month",
-    columns="category",
-    values="spend",
-    fill_value=0.0,
+selected_month = st.sidebar.selectbox(
+    "Summary month", month_options, index=0,
+    format_func=lambda month: pd.Period(month, freq="M").strftime("%B %Y"),
 )
 
-most_volatile_cat = "N/A"
-most_stable_cat = "N/A"
+cached_summary = calculate_month_summary(comparison_source, selected_month)
+if cached_summary is None:
+    st.warning("No transactions found for the selected month.")
+    st.stop()
 
-if len(cat_pivot) >= 2:
-    cat_means = cat_pivot.mean()
-    valid_cols = cat_means[cat_means > 0].index.tolist()
+summary, category_summary, daily_summary, monthly_trend = cached_summary
+st.subheader(pd.Period(selected_month, freq="M").strftime("%B %Y"))
 
-    if valid_cols:
-        cat_cv = (cat_pivot[valid_cols].std() / cat_means[valid_cols]).sort_values(ascending=False)
-        most_volatile_cat = str(cat_cv.index[0])
-        most_stable_cat = str(cat_cv.index[-1])
-
-
-# Savings insights
-monthly_df["year_month_str"] = monthly_df["year_month"].dt.strftime("%Y-%m")
-if custom_monthly_income is not None:
-    monthly_df["income"] = float(custom_monthly_income)
+metric_cols = st.columns(4)
+metric_cols[0].metric("Monthly spend", fmt_currency(summary["total_spend"]))
+if summary["mom_change"] is None:
+    metric_cols[1].metric("Change vs previous month", "N/A")
 else:
-    monthly_df["income"] = monthly_df["year_month_str"].apply(get_income).astype(float)
-
-monthly_df["savings"] = monthly_df["income"] - monthly_df["spend"]
-
-income_known_months = int((monthly_df["income"] > 0).sum())
-unknown_income_months = int((monthly_df["income"] <= 0).sum())
-
-if custom_monthly_income is not None:
-    savings_base = monthly_df.copy()
-else:
-    savings_base = monthly_df[monthly_df["income"] > 0].copy()
-
-savings_available = not savings_base.empty
-
-if savings_available:
-    total_income = float(savings_base["income"].sum())
-    total_savings = float(savings_base["savings"].sum())
-    avg_savings = float(savings_base["savings"].mean())
-    latest_savings = float(savings_base["savings"].iloc[-1])
-    positive_savings_months = int((savings_base["savings"] >= 0).sum())
-    deficit_months = int((savings_base["savings"] < 0).sum())
-    savings_rate = (total_savings / total_income * 100) if total_income > 0 else None
-else:
-    total_income = 0.0
-    total_savings = 0.0
-    avg_savings = 0.0
-    latest_savings = 0.0
-    positive_savings_months = 0
-    deficit_months = 0
-    savings_rate = None
-
-
-# -----------------------------------------------------------
-# KPI ROWS
-# -----------------------------------------------------------
-st.markdown("### Monthly Performance KPIs")
-
-k1, k2, k3, k4, k5, k6 = st.columns(6)
-k1.metric("Best Month (Low Spend)", fmt_month(best_month_ts), fmt_currency(best_month_value))
-k2.metric("Worst Month (High Spend)", fmt_month(worst_month_ts), fmt_currency(worst_month_value))
-k3.metric("Average Monthly Spend", fmt_currency(monthly_avg))
-k4.metric("Latest Month Spend", fmt_currency(latest_spend))
-k5.metric("MoM Growth", "N/A" if mom_growth_pct is None else f"{mom_growth_pct:+.1f}%")
-k6.metric("Consistency Score", f"{consistency:.1f} / 100")
-
-st.markdown("### Category Intelligence KPIs")
-
-c1, c2, c3, c4, c5, c6 = st.columns(6)
-c1.metric("Top Category", top_cat_name, fmt_currency(top_cat_spend))
-c2.metric("Top Category Share", f"{top_cat_share_pct:.1f}%")
-c3.metric("Top 3 Category Share", f"{top3_share_pct:.1f}%")
-c4.metric("Active Categories", active_categories)
-c5.metric("Most Volatile Category", most_volatile_cat)
-c6.metric("Most Stable Category", most_stable_cat)
-
-st.markdown("### Savings Intelligence KPIs")
-
-if not savings_available:
-    st.warning(
-        "Savings insights need income data. Use the sidebar option 'Use custom monthly income' "
-        "if mapped income is missing for selected months."
+    metric_cols[1].metric(
+        "Change vs previous month",
+        f"{summary['mom_change']:+.1f}%",
+        delta=(
+            f"{summary['total_spend'] - summary['previous_spend']:+,.0f} INR vs previous month"
+        ),
+        delta_color="inverse",
     )
-else:
-    s1, s2, s3, s4 = st.columns(4)
-    s1.metric("Total Income", fmt_currency(total_income))
-    s2.metric("Total Savings", fmt_currency(total_savings))
-    s3.metric("Average Savings / Month", fmt_currency(avg_savings))
-    s4.metric("Savings Rate", "N/A" if savings_rate is None else f"{savings_rate:.1f}%")
+metric_cols[2].metric("Transactions", f"{summary['transaction_count']:,}")
+metric_cols[3].metric("Average transaction", fmt_currency(summary["average_transaction"]))
 
-    s5, s6, s7 = st.columns(3)
-    s5.metric("Latest Month Savings", fmt_currency(latest_savings))
-    s6.metric("Positive Savings Months", f"{positive_savings_months} / {len(savings_base)}")
-    s7.metric("Deficit Months", deficit_months)
+metric_cols = st.columns(4)
+metric_cols[0].metric("Average per active day", fmt_currency(summary["active_day_average"]))
+metric_cols[1].metric("Days with spending", summary["active_days"])
+metric_cols[2].metric(
+    "Top category", summary["top_category"],
+    f"{fmt_currency(summary['top_category_spend'])} · {summary['top_category_share']:.1f}%",
+)
+metric_cols[3].metric(
+    "Highest spend day", summary["highest_spend_day"].strftime("%d %b"),
+    fmt_currency(summary["highest_spend_day_total"]),
+)
 
-if custom_monthly_income is None and unknown_income_months > 0:
-    st.info(
-        f"Income mapping was missing for {unknown_income_months} month(s). "
-        f"Savings KPIs used {income_known_months} month(s) with known income."
+budget_col1, budget_col2 = st.columns([3, 1])
+with budget_col1:
+    st.markdown("#### Monthly budget progress")
+    st.progress(min(max(summary["budget_used_pct"] / 100, 0.0), 1.0))
+    st.caption(
+        f"{summary['budget_used_pct']:.1f}% of {fmt_currency(MONTHLY_BUDGET)} used"
     )
+with budget_col2:
+    st.metric("Budget remaining", fmt_currency(summary["budget_remaining"]))
 
+st.markdown("### Spend trend")
+trend_frame = monthly_trend.rename_axis("Month").to_frame("Spend")
+trend_frame.index = pd.to_datetime(trend_frame.index)
+st.line_chart(trend_frame, height=280)
 
-# -----------------------------------------------------------
-# INSIGHT SUMMARY
-# -----------------------------------------------------------
-st.markdown("### Insight Summary")
+st.markdown("### Category breakdown")
+category_col, table_col = st.columns([1, 1.4])
+with category_col:
+    category_chart = category_summary.head(10).set_index("Category")[["Total_Spend"]]
+    st.bar_chart(category_chart, height=320)
+with table_col:
+    category_display = category_summary.rename(
+        columns={
+            "Total_Spend": "Spend",
+            "Transactions": "Transactions",
+            "Average_Transaction": "Avg transaction",
+            "Share_%": "Share %",
+        }
+    ).copy()
+    category_display["Spend"] = category_display["Spend"].map(fmt_currency)
+    category_display["Avg transaction"] = category_display["Avg transaction"].map(fmt_currency)
+    category_display["Share %"] = category_display["Share %"].map(lambda value: f"{value:.1f}%")
+    st.dataframe(category_display, use_container_width=True, hide_index=True)
 
-insight_1 = (
-    f"Monthly spend ranges from {fmt_currency(best_month_value)} in {fmt_month(best_month_ts)} "
-    f"to {fmt_currency(worst_month_value)} in {fmt_month(worst_month_ts)}."
-)
-insight_2 = (
-    f"The top category is {top_cat_name}, contributing {top_cat_share_pct:.1f}% of total spend. "
-    f"Top 3 categories together contribute {top3_share_pct:.1f}%."
-)
-
-if mom_growth_pct is None:
-    insight_3 = "MoM growth needs at least 2 months of data."
-else:
-    direction = "up" if mom_growth_pct > 0 else "down"
-    insight_3 = f"Latest month spend is {direction} by {abs(mom_growth_pct):.1f}% versus the previous month."
-
-if savings_available:
-    if latest_savings >= 0:
-        insight_4 = f"Latest month shows positive savings of {fmt_currency(latest_savings)}."
-    else:
-        insight_4 = f"Latest month shows a savings deficit of {fmt_currency(abs(latest_savings))}."
-else:
-    insight_4 = "Savings insight is unavailable because income data is missing."
-
-st.write(f"- {insight_1}")
-st.write(f"- {insight_2}")
-st.write(f"- {insight_3}")
-st.write(f"- {insight_4}")
-
-
-# -----------------------------------------------------------
-# CHART GRID
-# -----------------------------------------------------------
-c1, c2 = st.columns(2)
-
-with c1:
-    st.markdown("#### Monthly Spend Trend")
-    st.line_chart(monthly)
-
-    st.markdown("#### MoM Growth %")
-    mom = (monthly.pct_change() * 100).round(2)
-    st.line_chart(mom)
-
-with c2:
-    st.markdown("#### Cumulative Spend")
-    st.line_chart(monthly.cumsum())
-
-    st.markdown("#### Category Contribution")
-    st.bar_chart(cat_share)
-
-
-# -----------------------------------------------------------
-# ADDITIONAL INSIGHT CHARTS
-# -----------------------------------------------------------
-st.markdown("#### Average Spend per Day by Month")
-days = filtered.groupby("year_month")["period"].nunique()
-days.index = pd.to_datetime(days.index)
-avg_day = (monthly / days.reindex(monthly.index)).round(2)
-st.bar_chart(avg_day)
-
-st.markdown("#### Top 5 Category Trend by Month")
-top5_categories = cat_share.head(5).index.tolist()
-top5_trend = cat_monthly[cat_monthly["category"].isin(top5_categories)].pivot_table(
-    index="year_month",
-    columns="category",
-    values="spend",
-    fill_value=0.0,
-)
-st.area_chart(top5_trend)
-
-if savings_available:
-    st.markdown("#### Savings Trend by Month")
-    savings_plot = savings_base.set_index("year_month")[["spend", "income", "savings"]]
-    st.line_chart(savings_plot)
-
-
-# -----------------------------------------------------------
-# RUNNING TOTAL TREND
-# -----------------------------------------------------------
-st.markdown("#### Running Total Trend")
-dcat_sorted = filtered.sort_values("period")
-dcat_sorted["running_total"] = dcat_sorted["amount"].cumsum()
-st.line_chart(dcat_sorted.set_index("period")["running_total"])
+if st.toggle("Show daily spend details", value=False, key="monthly_daily_details"):
+    st.markdown("### Daily spending")
+    st.bar_chart(daily_summary.rename("Spend"), height=280)
+    daily_table = daily_summary.rename("Spend").reset_index()
+    daily_table["Spend"] = daily_table["Spend"].map(fmt_currency)
+    daily_table["day"] = daily_table["day"].dt.strftime("%d %b %Y")
+    st.dataframe(daily_table.rename(columns={"day": "Date"}), use_container_width=True, hide_index=True)

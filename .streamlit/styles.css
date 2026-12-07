@@ -494,3 +494,30 @@ hr {
         letter-spacing: 0.08em;
     }
 }
+
+@media (max-width: 600px) {
+    [data-testid="stHorizontalBlock"] {
+        flex-wrap: wrap !important;
+        align-items: stretch !important;
+        gap: 0.55rem !important;
+    }
+
+    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+        flex: 1 1 calc(50% - 0.3rem) !important;
+        min-width: calc(50% - 0.3rem) !important;
+    }
+
+    [data-testid="stMetric"] {
+        min-height: 92px;
+        padding: 0.7rem;
+    }
+
+    [data-testid="stMetricLabel"] {
+        font-size: 0.65rem;
+        letter-spacing: 0.06em;
+    }
+
+    [data-testid="stMetricValue"] {
+        font-size: 1.15rem;
+    }
+}
