@@ -2,7 +2,7 @@ import streamlit as st
 from utils.filter_state import persistent_multiselect, reset_filter_button
 import pandas as pd
 import os
-from utils.github_storage import read_csv
+from utils.github_storage import get_kpi_chart_cache, read_csv
 from utils.kpi_dashboard import render_kpis, get_income
 from utils.kpi_drilldown import render_kpi_suite
 from utils.auth import require_password
@@ -516,4 +516,4 @@ st.dataframe(trend_display, width="stretch", height=260)
 # KPI RENDER (your original KPIs)
 # -----------------------------------------------------------
 render_kpis(filtered=filtered, df=df, MONTHLY_BUDGET=20000)
-render_kpi_suite(filtered, get_income)
+render_kpi_suite(filtered, get_income, persisted_cache=get_kpi_chart_cache(df))

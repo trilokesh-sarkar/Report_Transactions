@@ -11,7 +11,12 @@ load_dotenv()
 
 
 def _get_cfg(name: str, default: str | None = None) -> str | None:
-    value = os.getenv(name, default)
+    try:
+        value = st.secrets.get(name)
+    except Exception:
+        value = None
+    if value is None:
+        value = os.getenv(name, default)
     if value is None:
         return None
     return str(value).strip()
@@ -29,7 +34,7 @@ REPO = _get_cfg("GITHUB_REPO", "Report_Transactions")
 BRANCH = _get_cfg("GITHUB_BRANCH", "main")
 TRANSACTIONS_FILE_PATH = _get_cfg("GITHUB_FILE_PATH", "finance_data.csv")
 SAVINGS_FILE_PATH = _get_cfg("GITHUB_SAVINGS_FILE_PATH", "monthly_savings_data.csv")
-CHAT_HISTORY_FILE_PATH = _get_cfg("GITHUB_CHAT_FILE_PATH", "agent_chat_history.csv")
+KPI_CACHE_FILE_PATH = _get_cfg("GITHUB_KPI_CACHE_FILE_PATH", "kpi_chart_cache.csv")
 
 BASE_CONTENTS_URL = f"https://api.github.com/repos/{OWNER}/{REPO}/contents"
 
@@ -203,27 +208,101 @@ def read_savings_csv():
     return _read_csv_from_path(SAVINGS_FILE_PATH)
 
 
-def read_chat_history_csv():
-    return _read_csv_from_path(CHAT_HISTORY_FILE_PATH, missing_ok=True)
-
-
 # -----------------------------------------------------------
 # WRITE CSV
 # -----------------------------------------------------------
+def _build_kpi_chart_cache(df: pd.DataFrame) -> pd.DataFrame:
+    """Materialize reusable chart aggregates as a compact GitHub CSV table."""
+    source = df.copy()
+    source["period"] = pd.to_datetime(source["period"], errors="coerce")
+    source["amount"] = pd.to_numeric(source["amount"], errors="coerce").fillna(0.0)
+    source = source.dropna(subset=["period"])
+    source["year_month"] = source["period"].dt.to_period("M").astype(str)
+    source["year_week"] = source["period"].dt.strftime("%G-W%V")
+    source["day"] = source["period"].dt.strftime("%Y-%m-%d")
+
+    cache_key = _kpi_cache_key(source)
+    views = [
+        ("monthly", ["year_month"]),
+        ("category_monthly", ["year_month", "category"]),
+        ("category_share", ["category"]),
+        ("account_monthly", ["year_month", "accounts"]),
+        ("daily", ["day"]),
+        ("weekly", ["year_week"]),
+        ("seasonal_month", ["period_month"]),
+        ("calendar", ["day", "calendar_month", "calendar_day"]),
+    ]
+    source["period_month"] = source["period"].dt.month.astype(str)
+    source["calendar_month"] = source["period"].dt.strftime("%b")
+    source["calendar_day"] = source["period"].dt.day.astype(str)
+    records = []
+    for view, dimensions in views:
+        grouped = source.groupby(dimensions, dropna=False)["amount"].sum().reset_index()
+        for row in grouped.to_dict("records"):
+            records.append({
+                "cache_key": cache_key,
+                "view": view,
+                "dimension_1": str(row.get(dimensions[0], "")),
+                "dimension_2": str(row.get(dimensions[1], "")) if len(dimensions) > 1 else "",
+                "dimension_3": str(row.get(dimensions[2], "")) if len(dimensions) > 2 else "",
+                "amount": float(row["amount"]),
+            })
+
+    result = pd.DataFrame(records, columns=["cache_key", "view", "dimension_1", "dimension_2", "dimension_3", "amount"])
+    result["saved_at"] = pd.Timestamp.now(tz="Asia/Kolkata").strftime("%Y-%m-%d %H:%M:%S")
+    return result
+
+
+def _kpi_cache_key(df: pd.DataFrame) -> str:
+    columns = [column for column in ["period", "category", "amount", "accounts"] if column in df]
+    canonical = df[columns].copy()
+    canonical["period"] = pd.to_datetime(canonical["period"], errors="coerce").dt.strftime("%Y-%m-%d")
+    canonical["amount"] = pd.to_numeric(canonical["amount"], errors="coerce").fillna(0.0)
+    canonical = canonical.sort_values(columns, kind="stable", na_position="first").reset_index(drop=True)
+    return str(pd.util.hash_pandas_object(canonical, index=False).sum())
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def read_kpi_chart_cache():
+    return _read_csv_from_path(KPI_CACHE_FILE_PATH, missing_ok=True)
+
+
+def get_kpi_chart_cache(df: pd.DataFrame) -> pd.DataFrame:
+    """Return matching persisted chart aggregates, creating them if needed."""
+    cache_key = _kpi_cache_key(df)
+    cached = read_kpi_chart_cache()
+    if not cached.empty and (cached["cache_key"].astype(str) == cache_key).any():
+        return cached
+
+    refreshed = _build_kpi_chart_cache(apply_recurring_transactions(df))
+    try:
+        _write_csv_to_path(refreshed, KPI_CACHE_FILE_PATH, "Refresh precomputed KPI and chart tables")
+        read_kpi_chart_cache.clear()
+    except Exception as exc:
+        st.warning(f"Could not save the refreshed KPI chart cache to GitHub: {exc}")
+    return refreshed
+
+
 def write_csv(df, message="update csv"):
     changed = _write_csv_to_path(df, TRANSACTIONS_FILE_PATH, message)
     if changed:
         # The cached dataframe must not outlive a transaction edit made by this app.
         read_csv.clear()
+        try:
+            cache_table = _build_kpi_chart_cache(apply_recurring_transactions(df))
+            _write_csv_to_path(
+                cache_table,
+                KPI_CACHE_FILE_PATH,
+                "Refresh precomputed KPI and chart tables",
+            )
+        except Exception as exc:
+            st.warning(f"Transactions saved, but the KPI chart cache could not be refreshed: {exc}")
     return changed
 
 
 def write_savings_csv(df, message="update monthly savings csv"):
     return _write_csv_to_path(df, SAVINGS_FILE_PATH, message)
 
-
-def write_chat_history_csv(df, message="update agent chat history csv"):
-    return _write_csv_to_path(df, CHAT_HISTORY_FILE_PATH, message)
 
 # Add these functions to utils/github_storage.py
 

@@ -75,7 +75,17 @@ DB_NAME=finance_db
 APP_PASSWORD=your_dashboard_login_password  
 APP_SESSION_SECRET=generate_a_long_random_secret
 
-Generate `APP_SESSION_SECRET` with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. The optional “Remember this device for 24 hours” sign-in stores a random device token, not the password. For hosted deployments, add both `APP_PASSWORD` and `APP_SESSION_SECRET` to the host's secrets.
+Generate `APP_SESSION_SECRET` with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. The “Remember this device for 24 hours” checkbox is enabled and checked by default when this secret is configured.
+
+For Streamlit Community Cloud, add these values under **App settings → Secrets** (replace the placeholders):
+
+```toml
+APP_PASSWORD = "choose-a-strong-login-password"
+APP_SESSION_SECRET = "paste-a-long-random-secret-here"
+GITHUB_TOKEN = "github-token-with-repository-contents-access"
+```
+
+The GitHub owner, repository, branch, and file paths have defaults in the app. Add `GITHUB_OWNER`, `GITHUB_REPO`, `GITHUB_BRANCH`, or `GITHUB_FILE_PATH` only if your setup differs. GitHub settings can be read from Streamlit secrets or environment variables.
 
 -------------------------------------------------------
 
@@ -157,7 +167,7 @@ DB_NAME=finance_db
 APP_PASSWORD=your_secret_password_here
 APP_SESSION_SECRET=generate_a_long_random_secret
 
-For the 24-hour device session, set a strong random `APP_SESSION_SECRET` locally and in deployment secrets.
+For the 24-hour device session, set a strong random `APP_SESSION_SECRET` locally and in deployment secrets. In Streamlit Cloud, also provide `APP_PASSWORD` and `GITHUB_TOKEN` in **App settings → Secrets**. The remember-device checkbox is checked by default once `APP_SESSION_SECRET` is available.
 
 ---
 

@@ -1,18 +1,78 @@
 import streamlit as st
 import pandas as pd
 import altair as alt
+from utils.github_storage import _kpi_cache_key
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def calculate_chart_tables(source, persisted_cache=None):
+    """Build chart data once for each unchanged filtered transaction set."""
+    if persisted_cache is not None and not persisted_cache.empty:
+        matching = persisted_cache[persisted_cache["cache_key"].astype(str) == _kpi_cache_key(source)]
+        if not matching.empty:
+            def view(name):
+                rows = matching[matching["view"] == name].copy()
+                return rows
+
+            monthly = view("monthly").rename(columns={"dimension_1": "year_month"})
+            monthly["year_month"] = pd.to_datetime(monthly["year_month"])
+            category_monthly = view("category_monthly").rename(
+                columns={"dimension_1": "year_month", "dimension_2": "category"}
+            )
+            category_monthly["year_month"] = pd.to_datetime(category_monthly["year_month"])
+            category_share = view("category_share").rename(columns={"dimension_1": "category"})
+            category_share["percent"] = (category_share["amount"] / category_share["amount"].sum() * 100).round(1)
+            daily = view("daily").rename(columns={"dimension_1": "period"})
+            daily["period"] = pd.to_datetime(daily["period"])
+            weekly = view("weekly").rename(columns={"dimension_1": "year_week"})
+            month_weekday = view("seasonal_month").rename(columns={"dimension_1": "m"})
+            month_weekday["m"] = pd.to_numeric(month_weekday["m"], errors="coerce")
+            calendar = view("calendar").rename(
+                columns={"dimension_1": "date", "dimension_2": "month", "dimension_3": "day"}
+            )
+            calendar["date"] = pd.to_datetime(calendar["date"]).dt.date
+            calendar["day"] = pd.to_numeric(calendar["day"], errors="coerce")
+            calendar["year"] = pd.to_datetime(calendar["date"]).dt.year
+            return {"monthly": monthly, "category_monthly": category_monthly,
+                    "category_share": category_share, "daily": daily, "weekly": weekly,
+                    "month_weekday": month_weekday, "calendar": calendar}
+
+    source = source.copy()
+    source["period"] = pd.to_datetime(source["period"], errors="coerce")
+    source["amount"] = pd.to_numeric(source["amount"], errors="coerce").fillna(0.0)
+    source = source.dropna(subset=["period"])
+    source["year_month"] = source["period"].dt.to_period("M").astype(str)
+    source["year_week"] = source["period"].dt.strftime("%G-W%V")
+
+    monthly = source.groupby("year_month")["amount"].sum().reset_index()
+    monthly["year_month"] = pd.to_datetime(monthly["year_month"])
+    monthly = monthly.sort_values("year_month")
+    category_monthly = source.groupby(["year_month", "category"])["amount"].sum().reset_index()
+    category_monthly["year_month"] = pd.to_datetime(category_monthly["year_month"])
+    category_share = source.groupby("category")["amount"].sum().reset_index()
+    category_share["percent"] = (category_share["amount"] / category_share["amount"].sum() * 100).round(1)
+    daily = source.groupby("period")["amount"].sum().reset_index()
+    weekly = source.groupby("year_week")["amount"].sum().reset_index()
+    month_weekday = source.assign(m=source["period"].dt.month).groupby("m")["amount"].sum().reset_index()
+    calendar = source.assign(date=source["period"].dt.date).groupby("date")["amount"].sum().reset_index()
+    calendar["year"] = pd.to_datetime(calendar["date"]).dt.year
+    calendar["month"] = pd.to_datetime(calendar["date"]).dt.strftime("%b")
+    calendar["day"] = pd.to_datetime(calendar["date"]).dt.day
+
+    return {"monthly": monthly, "category_monthly": category_monthly,
+            "category_share": category_share, "daily": daily, "weekly": weekly,
+            "month_weekday": month_weekday, "calendar": calendar}
 
 # ===============================================================
 # 🔥 MAIN KPI RENDER FUNCTION (CALL FROM app.py)
 # ===============================================================
-def render_kpi_suite(filtered, get_income):
+def render_kpi_suite(filtered, get_income, persisted_cache=None):
 
     source = filtered.copy()
+    chart_tables = calculate_chart_tables(source, persisted_cache)
 
     # ====== MONTHLY CALCULATIONS ======
-    monthly = source.groupby("year_month")["amount"].sum().reset_index()
-    monthly["year_month"] = pd.to_datetime(monthly["year_month"])
-    monthly = monthly.sort_values("year_month")
+    monthly = chart_tables["monthly"].copy()
 
     monthly["income"]  = [get_income(m) for m in monthly["year_month"]]
     monthly["savings"] = monthly["income"] - monthly["amount"]
@@ -72,8 +132,7 @@ def render_kpi_suite(filtered, get_income):
     # =========================================================
     with st.expander("🏷 Category Trend Timeline (Log Scale)"):
 
-        cat = source.groupby(["year_month","category"])["amount"].sum().reset_index()
-        cat["year_month"] = pd.to_datetime(cat["year_month"])
+        cat = chart_tables["category_monthly"]
 
         line = alt.Chart(cat).mark_line(point=True).encode(
             x="year_month:T",
@@ -129,8 +188,7 @@ def render_kpi_suite(filtered, get_income):
     # =========================================================
     with st.expander("📊 Category Spend Share %"):
 
-        share = source.groupby("category")["amount"].sum().reset_index()
-        share["percent"] = (share["amount"]/share["amount"].sum()*100).round(1)
+        share = chart_tables["category_share"]
 
         bars = alt.Chart(share).mark_bar(color="#FFCA28").encode(
             x="category:N", y="percent:Q"
@@ -208,9 +266,7 @@ def render_kpi_suite(filtered, get_income):
 
     # Seasonal Pattern
     with st.expander("🌦 Seasonal Monthly Spend Pattern"):
-        season = source.copy()
-        season["m"] = season["period"].dt.month
-        month_sum = season.groupby("m")["amount"].sum().reset_index()
+        month_sum = chart_tables["month_weekday"]
 
         bars = alt.Chart(month_sum).mark_bar(color="#5DADE2").encode(x="m:N", y="amount:Q")
         labels = alt.Chart(month_sum).mark_text(dy=-10,fontSize=11).encode(x="m:N", y="amount:Q", text="amount:Q")
@@ -223,9 +279,7 @@ def render_kpi_suite(filtered, get_income):
     # =========================================================
     with st.expander("📅 Day-Wise Spend Trend (with Value Labels)"):
 
-        daily = source.copy()
-        daily["period"] = pd.to_datetime(daily["period"])
-        daily = daily.groupby("period")["amount"].sum().reset_index()
+        daily = chart_tables["daily"]
 
         # Main trend line
         line = (
@@ -267,13 +321,7 @@ def render_kpi_suite(filtered, get_income):
     # =========================================================
     with st.expander("📊 Weekly Spend Strip-Line (Low-Noise Trend)"):
 
-        weekly = source.copy()
-        weekly["period"] = pd.to_datetime(weekly["period"])
-        weekly["week"]   = weekly["period"].dt.isocalendar().week
-        weekly["year"]   = weekly["period"].dt.year
-        weekly["year_week"] = weekly["year"].astype(str) + "-W" + weekly["week"].astype(str)
-
-        weekly_sum = weekly.groupby("year_week")["amount"].sum().reset_index()
+        weekly_sum = chart_tables["weekly"]
 
         # 🟡 Thin strip visual line
         strip = (
@@ -315,15 +363,7 @@ def render_kpi_suite(filtered, get_income):
     # =========================================================
     with st.expander("📅 Heatmap Calendar – Daily Spend Intensity"):
 
-        cal = source.copy()
-        cal["date"] = pd.to_datetime(cal["period"]).dt.date
-        cal["amount"] = cal["amount"].astype(float)
-
-        cal_day = cal.groupby("date")["amount"].sum().reset_index()
-
-        cal_day["year"]  = pd.to_datetime(cal_day["date"]).dt.year
-        cal_day["month"] = pd.to_datetime(cal_day["date"]).dt.strftime("%b")
-        cal_day["day"]   = pd.to_datetime(cal_day["date"]).dt.day
+        cal_day = chart_tables["calendar"]
 
         # 🔷 Heatmap blocks
         heat = (

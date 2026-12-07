@@ -10,5 +10,3 @@ joblib
 statsmodels
 scikit-learn
 xgboost>=1.7.0
-langgraph
-langchain-openai

@@ -4,8 +4,7 @@ import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
 
-from utils.finance_agent import get_ai_configuration_status, run_finance_agent
-from utils.github_storage import read_chat_history_csv, read_csv, write_chat_history_csv, write_csv, write_savings_csv
+from utils.github_storage import read_csv, write_csv, write_savings_csv
 from utils.kpi_dashboard import get_income, render_kpis
 from utils.filter_state import persistent_multiselect, reset_filter_button
 from utils.auth import require_password
@@ -146,87 +145,6 @@ def refresh():
     st.rerun()
 
 
-def _chat_history_signature(history):
-    return tuple((item.get("role", ""), item.get("content", "")) for item in history or [])
-
-
-def load_persisted_chat_history(agent_type):
-    chat_df = read_chat_history_csv()
-    if chat_df.empty:
-        return []
-
-    required_columns = {"agent_type", "message_index", "role", "content"}
-    if not required_columns.issubset(set(chat_df.columns)):
-        return []
-
-    chat_df = chat_df[chat_df["agent_type"].astype(str) == str(agent_type)].copy()
-    if chat_df.empty:
-        return []
-
-    chat_df["message_index"] = pd.to_numeric(chat_df["message_index"], errors="coerce").fillna(0).astype(int)
-    chat_df = chat_df.sort_values("message_index")
-
-    return [
-        {
-            "role": str(row["role"]),
-            "content": str(row["content"]),
-        }
-        for _, row in chat_df.iterrows()
-        if str(row.get("role", "")).strip() and str(row.get("content", "")).strip()
-    ]
-
-
-def ensure_chat_history_loaded(session_key, agent_type):
-    loaded_flag_key = f"{session_key}_loaded"
-    if st.session_state.get(loaded_flag_key):
-        return
-
-    history = load_persisted_chat_history(agent_type)
-    st.session_state[session_key] = history
-    st.session_state[f"{session_key}_signature"] = _chat_history_signature(history)
-    st.session_state[loaded_flag_key] = True
-
-
-def persist_chat_history(session_key, agent_type):
-    history = st.session_state.get(session_key, [])
-    current_signature = _chat_history_signature(history)
-    signature_key = f"{session_key}_signature"
-
-    if st.session_state.get(signature_key) == current_signature:
-        return
-
-    chat_df = read_chat_history_csv()
-    if chat_df.empty:
-        chat_df = pd.DataFrame(columns=["agent_type", "message_index", "role", "content", "saved_at"])
-
-    if "agent_type" in chat_df.columns:
-        chat_df = chat_df[chat_df["agent_type"].astype(str) != str(agent_type)].copy()
-    else:
-        chat_df["agent_type"] = ""
-
-    saved_at = pd.Timestamp.now(tz="Asia/Kolkata").isoformat()
-    history_rows = pd.DataFrame(
-        [
-            {
-                "agent_type": agent_type,
-                "message_index": idx,
-                "role": item.get("role", ""),
-                "content": item.get("content", ""),
-                "saved_at": saved_at,
-            }
-            for idx, item in enumerate(history)
-        ]
-    )
-
-    if history_rows.empty:
-        combined = chat_df
-    else:
-        combined = pd.concat([chat_df, history_rows], ignore_index=True)
-
-    write_chat_history_csv(combined, f"Sync {agent_type} chat history")
-    st.session_state[signature_key] = current_signature
-
-
 def configure_page():
     load_dotenv(dotenv_path=".env", override=False)
     st.set_page_config(
@@ -308,14 +226,6 @@ def apply_sidebar_filters(df, filters):
         filtered = filtered[~filtered["category"].isin(filters["exclude_categories"])]
 
     return filtered
-
-
-def summarize_active_filters(filters):
-    summary = {}
-    for key, value in filters.items():
-        if value:
-            summary[key] = value
-    return summary
 
 
 def render_expense_entry(df):
@@ -709,113 +619,6 @@ def render_goal_tracking(df):
     return finance_context
 
 
-def _run_agent_prompt(session_key, prompt, finance_context, agent_mode):
-    history = st.session_state.setdefault(session_key, [])
-    history.append({"role": "user", "content": prompt})
-    try:
-        reply = run_finance_agent(
-            prompt=prompt,
-            finance_context=finance_context,
-            history=history[:-1],
-            agent_mode=agent_mode,
-        )
-    except Exception as exc:
-        reply = f"AI request failed: {exc}"
-    history.append({"role": "assistant", "content": reply})
-    persist_chat_history(session_key, agent_mode)
-
-
-def render_agentic_ai_section(finance_context):
-    st.markdown("<h3>🤖 Agentic AI</h3>", unsafe_allow_html=True)
-    st.caption(
-        "Finance Copilot and Goal Planning Agent use your OpenRouter model from `.env` and the same transaction and goal data shown above."
-    )
-
-    is_configured, status_message = get_ai_configuration_status()
-    if not is_configured:
-        st.info(status_message)
-        return
-
-    st.caption(status_message)
-    st.caption("The AI reads the full finance dataset plus the live goal tracker state. It suggests changes, but does not edit your data automatically.")
-    st.caption("Chats are saved to GitHub and reloaded automatically, so you can continue them later.")
-
-    finance_context = finance_context.copy()
-    finance_context["active_filters"] = st.session_state.get("active_filter_summary", {})
-    ensure_chat_history_loaded("finance_copilot_history", "finance_copilot")
-    ensure_chat_history_loaded("goal_planner_history", "goal_planner")
-
-    copilot_tab, planner_tab = st.tabs(["Finance Copilot", "Goal Planning Agent"])
-
-    with copilot_tab:
-        st.caption("Try: `Why did savings drop in July?`, `Which 3 categories hurt my goal progress most?`, or `Can I afford a ₹15k trip next month?`")
-        copilot_history = st.session_state.setdefault("finance_copilot_history", [])
-
-        for message in copilot_history:
-            with st.chat_message(message["role"]):
-                st.markdown(message["content"])
-
-        copilot_prompt = st.chat_input("Ask the finance copilot", key="finance_copilot_input")
-        if copilot_prompt:
-            with st.spinner("Finance Copilot is reviewing your data..."):
-                _run_agent_prompt(
-                    session_key="finance_copilot_history",
-                    prompt=copilot_prompt,
-                    finance_context=finance_context,
-                    agent_mode="finance_copilot",
-                )
-            st.rerun()
-
-    with planner_tab:
-        st.caption("Use the buttons for quick planning runs, or ask your own goal-planning question.")
-        planner_history = st.session_state.setdefault("goal_planner_history", [])
-
-        button_cols = st.columns(4)
-        preset_prompts = [
-            ("Risk Review", "Review my goals, identify which ones are at risk, and explain why."),
-            ("Target Months", "Suggest more realistic target months for goals that are currently at risk."),
-            ("Monthly Plan", "Build a month-by-month savings plan for the next 6 months that protects high priority goals first."),
-            ("Rebalance", "Suggest how to rebalance my savings allocations across goals while protecting high priority goals."),
-        ]
-
-        selected_prompt = None
-        for idx, (label, prompt) in enumerate(preset_prompts):
-            if button_cols[idx].button(label, key=f"goal_planner_preset_{idx}"):
-                selected_prompt = prompt
-
-        custom_prompt = st.text_area(
-            "Ask the goal planner",
-            value="",
-            placeholder="Example: Give me a realistic savings plan for my emergency fund and trip goal.",
-            key="goal_planner_custom_prompt",
-        )
-        run_custom_prompt = st.button("Run Goal Planner", key="goal_planner_custom_submit")
-
-        if selected_prompt:
-            with st.spinner("Goal Planning Agent is building a plan..."):
-                _run_agent_prompt(
-                    session_key="goal_planner_history",
-                    prompt=selected_prompt,
-                    finance_context=finance_context,
-                    agent_mode="goal_planner",
-                )
-            st.rerun()
-
-        if run_custom_prompt and custom_prompt.strip():
-            with st.spinner("Goal Planning Agent is building a plan..."):
-                _run_agent_prompt(
-                    session_key="goal_planner_history",
-                    prompt=custom_prompt.strip(),
-                    finance_context=finance_context,
-                    agent_mode="goal_planner",
-                )
-            st.rerun()
-
-        for message in planner_history:
-            with st.chat_message(message["role"]):
-                st.markdown(message["content"])
-
-
 def main():
     configure_page()
     require_password()
@@ -825,7 +628,6 @@ def main():
 
     df = prepare_main_dataframe()
     filters = render_sidebar_filters(df)
-    st.session_state["active_filter_summary"] = summarize_active_filters(filters)
     filtered = apply_sidebar_filters(df, filters)
 
     if filtered.empty:
@@ -836,8 +638,7 @@ def main():
     render_transactions_section(filtered)
     render_delete_section(df)
     render_kpis(filtered=filtered, df=df, MONTHLY_BUDGET=MONTHLY_BUDGET)
-    finance_context = render_goal_tracking(df)
-    render_agentic_ai_section(finance_context)
+    render_goal_tracking(df)
 
 
 if __name__ == "__main__":
