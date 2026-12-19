@@ -4,11 +4,9 @@ import pandas as pd
 import streamlit as st
 
 from utils.auth import require_password
+from utils.budget_config import MONTHLY_BUDGET
 from utils.filter_state import persistent_multiselect, reset_filter_button
 from utils.github_storage import read_csv
-
-
-MONTHLY_BUDGET = 20000.0
 
 
 def fmt_currency(value: float) -> str:
@@ -16,7 +14,9 @@ def fmt_currency(value: float) -> str:
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def calculate_month_summary(source: pd.DataFrame, selected_month: str):
+def calculate_month_summary(
+    source: pd.DataFrame, selected_month: str, monthly_budget: float
+):
     """Cache monthly KPIs and chart tables by transaction filters and month."""
     data = source.copy()
     data["period"] = pd.to_datetime(data["period"], errors="coerce")
@@ -72,8 +72,8 @@ def calculate_month_summary(source: pd.DataFrame, selected_month: str):
         "top_category_share": float(category_summary.iloc[0]["Share_%"]),
         "highest_spend_day": daily_summary.idxmax(),
         "highest_spend_day_total": float(daily_summary.max()),
-        "budget_used_pct": current_spend / MONTHLY_BUDGET * 100,
-        "budget_remaining": MONTHLY_BUDGET - current_spend,
+        "budget_used_pct": current_spend / monthly_budget * 100,
+        "budget_remaining": monthly_budget - current_spend,
     }
     return summary, category_summary, daily_summary, monthly_trend
 
@@ -137,7 +137,7 @@ selected_month = st.sidebar.selectbox(
     format_func=lambda month: pd.Period(month, freq="M").strftime("%B %Y"),
 )
 
-cached_summary = calculate_month_summary(comparison_source, selected_month)
+cached_summary = calculate_month_summary(comparison_source, selected_month, MONTHLY_BUDGET)
 if cached_summary is None:
     st.warning("No transactions found for the selected month.")
     st.stop()

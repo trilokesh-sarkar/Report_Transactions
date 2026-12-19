@@ -6,11 +6,11 @@ from dotenv import load_dotenv
 
 from utils.github_storage import read_csv, write_csv, write_savings_csv
 from utils.kpi_dashboard import get_income, render_kpis
+from utils.budget_config import MONTHLY_BUDGET
 from utils.filter_state import persistent_multiselect, reset_filter_button
 from utils.auth import require_password
 
 GOAL_TRACKING_START_PERIOD = "2026-04"
-MONTHLY_BUDGET = 20000
 PRIORITY_ORDER = {"High": 0, "Medium": 1, "Low": 2}
 DEFAULT_GOALS = pd.DataFrame(
     [

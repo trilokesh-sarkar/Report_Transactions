@@ -5,13 +5,16 @@ import os
 from utils.github_storage import get_kpi_chart_cache, read_csv
 from utils.kpi_dashboard import render_kpis, get_income
 from utils.kpi_drilldown import render_kpi_suite
+from utils.budget_config import FIXED_CATEGORY_BUDGETS, MONTHLY_BUDGET
 from utils.auth import require_password
 
 st.set_page_config(layout="wide")
 require_password()
 
-DEFAULT_TOTAL_CATEGORY_BUDGET = 20000.0
-DEFAULT_RENT_BUDGET = 7000.0
+BUDGET_CONFIG_SIGNATURE = (
+    float(MONTHLY_BUDGET),
+    tuple(sorted((name.casefold(), float(amount)) for name, amount in FIXED_CATEGORY_BUDGETS.items())),
+)
 
 
 def format_currency(value):
@@ -32,42 +35,51 @@ def ensure_budget_map(source_df):
     if not categories:
         return {}
 
-    rent_category = next((category for category in categories if str(category).strip().lower() == "rent"), None)
-    remaining_budget = DEFAULT_TOTAL_CATEGORY_BUDGET
+    normalized_fixed_budgets = {
+        str(name).strip().casefold(): float(amount)
+        for name, amount in FIXED_CATEGORY_BUDGETS.items()
+    }
+    fixed_categories = {}
+    for category in categories:
+        normalized_name = str(category).strip().casefold()
+        if normalized_name in normalized_fixed_budgets:
+            fixed_categories[category] = normalized_fixed_budgets[normalized_name]
+            defaults[category] = normalized_fixed_budgets[normalized_name]
 
-    if rent_category is not None:
-        defaults[rent_category] = DEFAULT_RENT_BUDGET
-        remaining_budget -= DEFAULT_RENT_BUDGET
+    variable_categories = [category for category in categories if category not in fixed_categories]
+    remaining_budget = max(MONTHLY_BUDGET - sum(fixed_categories.values()), 0.0)
+    variable_total = float(category_totals.reindex(variable_categories).fillna(0.0).sum())
 
-    non_rent_categories = [category for category in categories if category != rent_category]
-    non_rent_total = float(category_totals.reindex(non_rent_categories).fillna(0.0).sum())
-
-    if non_rent_categories:
-        if non_rent_total > 0:
-            for category in non_rent_categories:
-                share = float(category_totals.get(category, 0.0)) / non_rent_total
+    if variable_categories:
+        if variable_total > 0:
+            for category in variable_categories:
+                share = float(category_totals.get(category, 0.0)) / variable_total
                 defaults[category] = round_to_step(remaining_budget * share)
         else:
-            equal_budget = round_to_step(remaining_budget / len(non_rent_categories))
-            for category in non_rent_categories:
+            equal_budget = round_to_step(remaining_budget / len(variable_categories))
+            for category in variable_categories:
                 defaults[category] = equal_budget
 
-    allocated_total = sum(defaults.values())
-    gap = DEFAULT_TOTAL_CATEGORY_BUDGET - allocated_total
-    if categories and abs(gap) >= 1:
-        adjust_target = rent_category if rent_category is not None else max(defaults, key=defaults.get)
-        defaults[adjust_target] = max(defaults[adjust_target] + gap, 0.0)
+        allocated_variable_budget = sum(defaults[category] for category in variable_categories)
+        gap = remaining_budget - allocated_variable_budget
+        if abs(gap) >= 1:
+            adjust_target = max(variable_categories, key=lambda category: defaults[category])
+            defaults[adjust_target] = max(defaults[adjust_target] + gap, 0.0)
 
-    if "kpi_category_budget_map" not in st.session_state:
+    if (
+        "kpi_category_budget_map" not in st.session_state
+        or st.session_state.get("kpi_budget_config_signature") != BUDGET_CONFIG_SIGNATURE
+    ):
         st.session_state["kpi_category_budget_map"] = defaults
+        st.session_state["kpi_budget_config_signature"] = BUDGET_CONFIG_SIGNATURE
+        st.session_state.pop("kpi_budget_editor", None)
     else:
         saved_budget_map = st.session_state["kpi_category_budget_map"]
         for category, budget in defaults.items():
             if category not in saved_budget_map:
                 saved_budget_map[category] = budget
-
-        if rent_category is not None:
-            saved_budget_map[rent_category] = DEFAULT_RENT_BUDGET
+        for category, budget in fixed_categories.items():
+            saved_budget_map[category] = budget
 
     return st.session_state["kpi_category_budget_map"]
 
@@ -514,5 +526,5 @@ st.dataframe(trend_display, width="stretch", height=260)
 # -----------------------------------------------------------
 # KPI RENDER (your original KPIs)
 # -----------------------------------------------------------
-render_kpis(filtered=filtered, df=df, MONTHLY_BUDGET=20000)
+render_kpis(filtered=filtered, df=df, MONTHLY_BUDGET=MONTHLY_BUDGET)
 render_kpi_suite(filtered, get_income, cache_loader=lambda: get_kpi_chart_cache(df))

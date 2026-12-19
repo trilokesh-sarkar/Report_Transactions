@@ -129,7 +129,7 @@ Built for personal finance clarity & future planning. 💡📊
 | Category-wise spend analysis | 🏷 |
 | Account usage breakdown | 👥 |
 | Monthly spend trends + MoM (%) | 📈 |
-| Budget tracking alerts (₹18,000 default) | ⚠ |
+| Budget tracking alerts (₹25,000 default) | ⚠ |
 | AI-based expense forecasting (Prophet) | 🔮 |
 
 ---
