@@ -1,20 +1,14 @@
 import streamlit as st
+from utils.page_ui import load_shared_css, render_page_navigation
 import pandas as pd
 from utils.github_storage import read_csv
 from utils.filter_state import persistent_multiselect, reset_filter_button
 from utils.auth import require_password
-import os
 
 st.set_page_config(layout="wide")
 require_password()
-
-# -----------------------------------------------------------
-# LOAD GLOBAL CSS
-# -----------------------------------------------------------
-css_path = ".streamlit/styles.css"
-if os.path.exists(css_path):
-    with open(css_path) as f:
-        st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
+load_shared_css()
+render_page_navigation()
 
 st.title("🧠 Spending Behavior Analysis")
 

@@ -1,11 +1,11 @@
 import math
-import os
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 
 import altair as alt
 import pandas as pd
 import streamlit as st
+from utils.page_ui import load_shared_css, render_page_navigation
 from dotenv import load_dotenv
 from app import prepare_main_dataframe, render_sidebar_filters
 from utils.auth import require_password
@@ -449,11 +449,9 @@ st.set_page_config(
     page_icon="💰",
 )
 require_password()
+load_shared_css()
+render_page_navigation()
 
-css_path = ".streamlit/styles.css"
-if os.path.exists(css_path):
-    with open(css_path, encoding="utf-8") as css_file:
-        st.markdown(f"<style>{css_file.read()}</style>", unsafe_allow_html=True)
 
 st.markdown("<h1 class='page-title'>💰 EMI Analysis &amp; Part Payment Planner</h1>", unsafe_allow_html=True)
 st.caption("Model how extra payments change your balance, interest outflow, EMI, and loan closure date.")

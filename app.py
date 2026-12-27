@@ -1,5 +1,3 @@
-import os
-
 import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
@@ -9,6 +7,7 @@ from utils.kpi_dashboard import get_income, render_kpis
 from utils.budget_config import MONTHLY_BUDGET
 from utils.filter_state import persistent_multiselect, reset_filter_button
 from utils.auth import require_password
+from utils.page_ui import load_shared_css, render_page_navigation
 
 GOAL_TRACKING_START_PERIOD = "2026-04"
 PRIORITY_ORDER = {"High": 0, "Medium": 1, "Low": 2}
@@ -155,10 +154,7 @@ def configure_page():
 
 
 def load_custom_css():
-    css_path = ".streamlit/styles.css"
-    if os.path.exists(css_path):
-        with open(css_path) as css_file:
-            st.markdown(f"<style>{css_file.read()}</style>", unsafe_allow_html=True)
+    load_shared_css()
 
 
 def render_page_header():
@@ -167,14 +163,7 @@ def render_page_header():
 
 
 def render_quick_navigation():
-    st.sidebar.markdown("### Pages")
-    st.sidebar.page_link("app.py", label="Overview", icon="🏠")
-    st.sidebar.page_link("pages/KPI_Dashboard.py", label="KPI Dashboard", icon="📊")
-    st.sidebar.page_link("pages/Spending_Insights.py", label="Spending Insights", icon="💸")
-    st.sidebar.page_link("pages/Monthly_Deep_Dive.py", label="Monthly Spend Summary", icon="🗓️")
-    st.sidebar.page_link("pages/Behavior_Analysis.py", label="Behavior Analysis", icon="🧭")
-    st.sidebar.page_link("pages/Forecasting.py", label="Forecasting", icon="📈")
-    st.sidebar.page_link("pages/EMI_Analysis.py", label="EMI Analysis", icon="🏦")
+    render_page_navigation()
 
 
 def prepare_main_dataframe():

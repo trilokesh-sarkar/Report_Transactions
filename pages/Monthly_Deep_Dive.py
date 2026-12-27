@@ -1,7 +1,6 @@
-import os
-
 import pandas as pd
 import streamlit as st
+from utils.page_ui import load_shared_css, render_page_navigation
 
 from utils.auth import require_password
 from utils.budget_config import MONTHLY_BUDGET
@@ -80,11 +79,9 @@ def calculate_month_summary(
 
 st.set_page_config(page_title="Monthly Spend Summary", layout="wide")
 require_password()
+load_shared_css()
+render_page_navigation()
 
-css_path = ".streamlit/styles.css"
-if os.path.exists(css_path):
-    with open(css_path, encoding="utf-8") as css_file:
-        st.markdown(f"<style>{css_file.read()}</style>", unsafe_allow_html=True)
 
 st.title("Monthly Spend Summary")
 st.caption("A focused view of monthly spending, changes, categories, and daily activity.")

@@ -1,7 +1,7 @@
 import streamlit as st
+from utils.page_ui import load_shared_css, render_page_navigation
 from utils.filter_state import persistent_multiselect, reset_filter_button
 import pandas as pd
-import os
 from utils.github_storage import get_kpi_chart_cache, read_csv
 from utils.kpi_dashboard import render_kpis, get_income
 from utils.kpi_drilldown import render_kpi_suite
@@ -10,6 +10,8 @@ from utils.auth import require_password
 
 st.set_page_config(layout="wide")
 require_password()
+load_shared_css()
+render_page_navigation()
 
 BUDGET_CONFIG_SIGNATURE = (
     float(MONTHLY_BUDGET),
@@ -197,14 +199,6 @@ def calculate_historical_kpi_tables(historical_scope, analysis_month, major_cate
 
     return growth_df, savings_df, repeat_candidates, trend_df, analysis_month_label
 
-
-# -----------------------------------------------------------
-# LOAD GLOBAL CSS
-# -----------------------------------------------------------
-css_path = ".streamlit/styles.css"
-if os.path.exists(css_path):
-    with open(css_path) as f:
-        st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
 
 st.title("📊 KPI Intelligence Dashboard")
 

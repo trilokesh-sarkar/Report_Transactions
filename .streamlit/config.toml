@@ -7,3 +7,6 @@ font="sans serif"
 
 # --- Optional Aesthetic Add-ons ---
 base="dark"                           # Enables automatic dark-base optimization
+
+[client]
+showSidebarNavigation = false

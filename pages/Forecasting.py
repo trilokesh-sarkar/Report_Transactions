@@ -1,8 +1,7 @@
-import os
-
 import altair as alt
 import pandas as pd
 import streamlit as st
+from utils.page_ui import load_shared_css, render_page_navigation
 
 from utils.forecast_xgboost import (
     build_fixed_history_series,
@@ -18,11 +17,9 @@ from utils.auth import require_password
 
 st.set_page_config(layout="wide")
 require_password()
+load_shared_css()
+render_page_navigation()
 
-css_path = ".streamlit/styles.css"
-if os.path.exists(css_path):
-    with open(css_path) as f:
-        st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
 
 st.title("AI Forecasting Intelligence")
 
