@@ -1,6 +1,11 @@
 import streamlit as st
 from utils.page_ui import setup_page
-from utils.filter_state import persistent_multiselect, reset_filter_button
+from utils.filter_state import (
+    apply_date_range,
+    persistent_multiselect,
+    render_date_range_filter,
+    reset_filter_button,
+)
 import pandas as pd
 from utils.github_storage import get_kpi_chart_cache, read_csv
 from utils.kpi_dashboard import render_kpis, get_income
@@ -232,13 +237,14 @@ with c2:
         placeholder="Exclude category..."
     )
 
+date_range = render_date_range_filter(df)
 reset_filter_button()
 
 # -----------------------------------------------------------
 # APPLY FILTERS
 # -----------------------------------------------------------
-filtered = df.copy()
-historical_filtered = df.copy()
+filtered = apply_date_range(df.copy(), date_range)
+historical_filtered = apply_date_range(df.copy(), date_range)
 
 if f_year:
     filtered = filtered[filtered.year.isin(f_year)]

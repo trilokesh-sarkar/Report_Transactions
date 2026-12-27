@@ -3,7 +3,12 @@ import streamlit as st
 from utils.page_ui import setup_page
 
 from utils.budget_config import MONTHLY_BUDGET
-from utils.filter_state import persistent_multiselect, reset_filter_button
+from utils.filter_state import (
+    apply_date_range,
+    persistent_multiselect,
+    render_date_range_filter,
+    reset_filter_button,
+)
 from utils.github_storage import read_csv
 
 setup_page(page_title="Monthly Spend Summary")
@@ -107,9 +112,10 @@ with filter_col2:
         "exclude_categories", placeholder="None",
     )
 
+date_range = render_date_range_filter(df)
 reset_filter_button()
 
-comparison_source = df.copy()
+comparison_source = apply_date_range(df.copy(), date_range)
 if selected_accounts:
     comparison_source = comparison_source[comparison_source["accounts"].isin(selected_accounts)]
 if include_categories:

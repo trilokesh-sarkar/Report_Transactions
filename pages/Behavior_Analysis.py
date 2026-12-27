@@ -3,7 +3,12 @@ from utils.page_ui import setup_page
 import pandas as pd
 from utils.github_storage import read_csv
 
-from utils.filter_state import persistent_multiselect, reset_filter_button
+from utils.filter_state import (
+    apply_date_range,
+    persistent_multiselect,
+    render_date_range_filter,
+    reset_filter_button,
+)
 
 setup_page(page_title="Spending Behavior Analysis")
 
@@ -32,12 +37,13 @@ with c2:
     include_cat = persistent_multiselect("Include Category", sorted(df.category.unique()), "include_categories")
     exclude_cat = persistent_multiselect("Exclude Category", sorted(df.category.unique()), "exclude_categories")
 
+date_range = render_date_range_filter(df)
 reset_filter_button()
 
 # -----------------------------------------------------------
 # APPLY FILTERS
 # -----------------------------------------------------------
-filtered = df.copy()
+filtered = apply_date_range(df.copy(), date_range)
 
 if f_year:
     filtered = filtered[filtered.year.isin(f_year)]

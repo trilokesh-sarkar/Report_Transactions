@@ -12,7 +12,12 @@ from utils.forecast_xgboost import (
     train_xgboost_bundle,
 )
 from utils.github_storage import read_csv
-from utils.filter_state import persistent_multiselect, reset_filter_button
+from utils.filter_state import (
+    apply_date_range,
+    persistent_multiselect,
+    render_date_range_filter,
+    reset_filter_button,
+)
 
 setup_page(page_title="AI Forecasting Intelligence")
 
@@ -85,9 +90,10 @@ with c2:
     include_cat = persistent_multiselect("Include Category", sorted(df.category.unique()), "include_categories")
     exclude_cat = persistent_multiselect("Exclude Category", sorted(df.category.unique()), "exclude_categories")
 
+date_range = render_date_range_filter(df)
 reset_filter_button()
 
-filtered = df.copy()
+filtered = apply_date_range(df.copy(), date_range)
 
 if f_year:
     filtered = filtered[filtered.year.isin(f_year)]
@@ -104,7 +110,7 @@ if filtered.empty:
     st.warning("No data available for forecasting.")
     st.stop()
 
-using_full_history = not any([f_year, f_acc, f_month, include_cat, exclude_cat])
+using_full_history = not any([f_year, f_acc, f_month, include_cat, exclude_cat, date_range])
 
 st.markdown("### Dataset Snapshot (Model Input View)")
 

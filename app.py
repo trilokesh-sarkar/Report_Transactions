@@ -4,7 +4,7 @@ import streamlit as st
 from utils.github_storage import read_csv, write_csv, write_savings_csv
 from utils.kpi_dashboard import get_income, render_kpis
 from utils.budget_config import MONTHLY_BUDGET
-from utils.filter_state import persistent_multiselect, reset_filter_button
+from utils.filter_state import apply_date_range, persistent_multiselect, render_date_range_filter, reset_filter_button
 from utils.page_ui import setup_page
 
 GOAL_TRACKING_START_PERIOD = "2026-04"
@@ -177,6 +177,7 @@ def render_sidebar_filters(df):
             placeholder="Exclude category...",
         )
 
+    date_range = render_date_range_filter(df)
     reset_filter_button()
 
     return {
@@ -185,11 +186,13 @@ def render_sidebar_filters(df):
         "months": selected_months,
         "include_categories": include_categories,
         "exclude_categories": exclude_categories,
+        "date_range": date_range,
     }
 
 
 def apply_sidebar_filters(df, filters):
     filtered = df.copy()
+    filtered = apply_date_range(filtered, filters.get("date_range"))
 
     if filters["years"]:
         filtered = filtered[filtered["year"].isin(filters["years"])]
