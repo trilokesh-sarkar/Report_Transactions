@@ -1,11 +1,12 @@
 import pandas as pd
 import streamlit as st
-from utils.page_ui import load_shared_css, render_page_navigation
+from utils.page_ui import setup_page
 
-from utils.auth import require_password
 from utils.budget_config import MONTHLY_BUDGET
 from utils.filter_state import persistent_multiselect, reset_filter_button
 from utils.github_storage import read_csv
+
+setup_page(page_title="Monthly Spend Summary")
 
 
 def fmt_currency(value: float) -> str:
@@ -77,10 +78,6 @@ def calculate_month_summary(
     return summary, category_summary, daily_summary, monthly_trend
 
 
-st.set_page_config(page_title="Monthly Spend Summary", layout="wide")
-require_password()
-load_shared_css()
-render_page_navigation()
 
 
 st.title("Monthly Spend Summary")

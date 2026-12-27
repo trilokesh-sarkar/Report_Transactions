@@ -1,14 +1,12 @@
 import streamlit as st
-from utils.page_ui import load_shared_css, render_page_navigation
+from utils.page_ui import setup_page
 import pandas as pd
 from utils.github_storage import read_csv
-from utils.filter_state import persistent_multiselect, reset_filter_button
-from utils.auth import require_password
 
-st.set_page_config(layout="wide")
-require_password()
-load_shared_css()
-render_page_navigation()
+from utils.filter_state import persistent_multiselect, reset_filter_button
+
+setup_page(page_title="Spending Behavior Analysis")
+
 
 st.title("🧠 Spending Behavior Analysis")
 

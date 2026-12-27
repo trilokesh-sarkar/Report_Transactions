@@ -1,7 +1,7 @@
 import altair as alt
 import pandas as pd
 import streamlit as st
-from utils.page_ui import load_shared_css, render_page_navigation
+from utils.page_ui import setup_page
 
 from utils.forecast_xgboost import (
     build_fixed_history_series,
@@ -13,12 +13,9 @@ from utils.forecast_xgboost import (
 )
 from utils.github_storage import read_csv
 from utils.filter_state import persistent_multiselect, reset_filter_button
-from utils.auth import require_password
 
-st.set_page_config(layout="wide")
-require_password()
-load_shared_css()
-render_page_navigation()
+setup_page(page_title="AI Forecasting Intelligence")
+
 
 
 st.title("AI Forecasting Intelligence")

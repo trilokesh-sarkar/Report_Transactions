@@ -1,13 +1,11 @@
 import pandas as pd
 import streamlit as st
-from dotenv import load_dotenv
 
 from utils.github_storage import read_csv, write_csv, write_savings_csv
 from utils.kpi_dashboard import get_income, render_kpis
 from utils.budget_config import MONTHLY_BUDGET
 from utils.filter_state import persistent_multiselect, reset_filter_button
-from utils.auth import require_password
-from utils.page_ui import load_shared_css, render_page_navigation
+from utils.page_ui import setup_page
 
 GOAL_TRACKING_START_PERIOD = "2026-04"
 PRIORITY_ORDER = {"High": 0, "Medium": 1, "Low": 2}
@@ -144,26 +142,10 @@ def refresh():
     st.rerun()
 
 
-def configure_page():
-    load_dotenv(dotenv_path=".env", override=False)
-    st.set_page_config(
-        page_title="💰 Finance Analytics",
-        page_icon="📊",
-        layout="wide",
-    )
-
-
-def load_custom_css():
-    load_shared_css()
-
 
 def render_page_header():
     st.markdown("<h1 class='title-main'>💰 Personal Finance Intelligence Dashboard</h1>", unsafe_allow_html=True)
     st.markdown("<h5 class='subtitle'>Track • Analyze • Forecast • Optimize</h5>", unsafe_allow_html=True)
-
-
-def render_quick_navigation():
-    render_page_navigation()
 
 
 def prepare_main_dataframe():
@@ -615,11 +597,8 @@ def render_goal_tracking(df):
 
 
 def main():
-    configure_page()
-    require_password()
-    load_custom_css()
+    setup_page(page_title="\U0001F4B0 Finance Analytics", page_icon="\U0001F4CA")
     render_page_header()
-    render_quick_navigation()
 
     df = prepare_main_dataframe()
     filters = render_sidebar_filters(df)

@@ -1,17 +1,14 @@
 import streamlit as st
-from utils.page_ui import load_shared_css, render_page_navigation
+from utils.page_ui import setup_page
 from utils.filter_state import persistent_multiselect, reset_filter_button
 import pandas as pd
 from utils.github_storage import get_kpi_chart_cache, read_csv
 from utils.kpi_dashboard import render_kpis, get_income
 from utils.kpi_drilldown import render_kpi_suite
 from utils.budget_config import FIXED_CATEGORY_BUDGETS, MONTHLY_BUDGET
-from utils.auth import require_password
 
-st.set_page_config(layout="wide")
-require_password()
-load_shared_css()
-render_page_navigation()
+setup_page(page_title="KPI Intelligence Dashboard")
+
 
 BUDGET_CONFIG_SIGNATURE = (
     float(MONTHLY_BUDGET),

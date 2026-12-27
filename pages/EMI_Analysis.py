@@ -5,10 +5,10 @@ from decimal import Decimal, ROUND_HALF_UP
 import altair as alt
 import pandas as pd
 import streamlit as st
-from utils.page_ui import load_shared_css, render_page_navigation
-from dotenv import load_dotenv
+from utils.page_ui import setup_page
 from app import prepare_main_dataframe, render_sidebar_filters
-from utils.auth import require_password
+
+setup_page(page_title="EMI Analysis", page_icon="\U0001F4B0")
 
 # Try to import GitHub storage utilities, but handle gracefully if they don't exist
 try:
@@ -439,20 +439,6 @@ def load_emi_analysis_from_github():
 
 
 # -----------------------------------------------------------
-# PAGE SETUP
-# -----------------------------------------------------------
-load_dotenv(dotenv_path=".env", override=False)
-
-st.set_page_config(
-    layout="wide",
-    page_title="EMI Analysis",
-    page_icon="💰",
-)
-require_password()
-load_shared_css()
-render_page_navigation()
-
-
 st.markdown("<h1 class='page-title'>💰 EMI Analysis &amp; Part Payment Planner</h1>", unsafe_allow_html=True)
 st.caption("Model how extra payments change your balance, interest outflow, EMI, and loan closure date.")
 
