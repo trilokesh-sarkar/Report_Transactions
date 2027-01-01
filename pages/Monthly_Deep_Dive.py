@@ -203,6 +203,26 @@ with st.container(border=True):
     st.caption(
         "This balance difference does not account for salary, deposits, or transfers during the month."
     )
+    st.markdown("##### Saved bank balance entries")
+    if bank_balance_data.empty:
+        st.caption("No monthly balance entries saved yet.")
+    else:
+        balance_table = bank_balance_data.copy()
+        if "month" in balance_table.columns:
+            balance_table = balance_table.sort_values("month", ascending=False)
+        display_columns = [
+            column for column in [
+                "month", "starting_balance", "ending_balance", "estimated_expense", "updated_at"
+            ] if column in balance_table.columns
+        ]
+        balance_table = balance_table[display_columns].rename(columns={
+            "month": "Month",
+            "starting_balance": "Balance on 1st",
+            "ending_balance": "Balance at month end",
+            "estimated_expense": "Estimated expense",
+            "updated_at": "Last saved",
+        })
+        st.dataframe(balance_table, use_container_width=True, hide_index=True)
 
 metric_cols = st.columns(4)
 metric_cols[0].metric("Monthly spend", fmt_currency(summary["total_spend"]))
