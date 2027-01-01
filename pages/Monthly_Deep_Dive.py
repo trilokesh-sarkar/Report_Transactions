@@ -145,6 +145,31 @@ if cached_summary is None:
 summary, category_summary, daily_summary, monthly_trend = cached_summary
 st.subheader(pd.Period(selected_month, freq="M").strftime("%B %Y"))
 
+with st.container(border=True):
+    st.markdown("#### Bank balance expense check")
+    st.caption(
+        "Enter the balance on the 1st and the balance on the last day of this month. "
+        "Estimated expense = starting balance − ending balance."
+    )
+    balance_col1, balance_col2, balance_col3 = st.columns(3)
+    starting_balance = balance_col1.number_input(
+        "Balance on 1st",
+        min_value=0.0,
+        step=100.0,
+        key=f"bank_balance_start_{selected_month}",
+    )
+    ending_balance = balance_col2.number_input(
+        "Balance at month end",
+        min_value=0.0,
+        step=100.0,
+        key=f"bank_balance_end_{selected_month}",
+    )
+    balance_expense = starting_balance - ending_balance
+    balance_col3.metric("Estimated expense", fmt_currency(balance_expense))
+    st.caption(
+        "This balance difference does not account for salary, deposits, or transfers during the month."
+    )
+
 metric_cols = st.columns(4)
 metric_cols[0].metric("Monthly spend", fmt_currency(summary["total_spend"]))
 if summary["mom_change"] is None:
