@@ -186,6 +186,30 @@ section[data-testid="stSidebar"] {
     box-shadow: 10px 0 30px rgba(0, 0, 0, 0.34);
 }
 
+/* Keep the full navigation and filters reachable on shorter screens. */
+section[data-testid="stSidebar"] [data-testid="stSidebarContent"] {
+    box-sizing: border-box;
+    max-height: 100dvh;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    scrollbar-color: var(--gold-deep) #101010;
+    scrollbar-width: thin;
+}
+
+section[data-testid="stSidebar"] [data-testid="stSidebarContent"]::-webkit-scrollbar {
+    width: 7px;
+}
+
+section[data-testid="stSidebar"] [data-testid="stSidebarContent"]::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, var(--gold), var(--gold-deep));
+    border: 1px solid #101010;
+    border-radius: 999px;
+}
+
+section[data-testid="stSidebar"] [data-testid="stSidebarContent"]::-webkit-scrollbar-track {
+    background: #101010;
+}
+
 section[data-testid="stSidebar"] h1,
 section[data-testid="stSidebar"] h2,
 section[data-testid="stSidebar"] h3,
@@ -278,6 +302,17 @@ section[data-testid="stSidebar"] [aria-current="page"] {
     padding: 1rem 1.1rem;
     transform-style: preserve-3d;
     transition: transform 0.32s cubic-bezier(0.2, 0.75, 0.25, 1), box-shadow 0.32s ease, border-color 0.32s ease, filter 0.32s ease;
+    animation: card-enter 0.56s cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+[data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(2) [data-testid="stMetric"] { animation-delay: 55ms; }
+[data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(3) [data-testid="stMetric"] { animation-delay: 110ms; }
+[data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(4) [data-testid="stMetric"] { animation-delay: 165ms; }
+[data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(5) [data-testid="stMetric"] { animation-delay: 220ms; }
+
+@keyframes card-enter {
+    from { opacity: 0; transform: translateY(12px) scale(0.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 [data-testid="stMetric"]::before {
@@ -537,6 +572,82 @@ details[data-testid="stExpander"] summary {
     box-shadow: var(--shadow-md), 0 0 0 1px rgba(214, 168, 74, 0.2);
 }
 
+/* Chart, table, and tab changes get a short reveal instead of a hard redraw. */
+[data-testid="stVegaLiteChart"],
+[data-testid="stPlotlyChart"],
+[data-testid="stDataFrame"],
+[data-testid="stTable"] {
+    animation: content-enter 0.48s cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+[data-testid="stTabs"] [data-testid="stTabContent"] {
+    animation: content-enter 0.34s ease-out both;
+}
+
+.vega-embed .mark-line path {
+    stroke-dasharray: 2400;
+    stroke-dashoffset: 2400;
+    animation: chart-line-draw 1.15s cubic-bezier(0.22, 0.7, 0.25, 1) forwards;
+}
+
+.vega-embed .mark-symbol {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: chart-points-enter 0.48s ease-out both;
+}
+
+.vega-embed .mark-rect rect {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: chart-bars-enter 0.62s cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+@keyframes content-enter {
+    from { opacity: 0; transform: translateY(7px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes chart-line-draw {
+    to { stroke-dashoffset: 0; }
+}
+
+@keyframes chart-points-enter {
+    from { opacity: 0; transform: scale(0.65); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes chart-bars-enter {
+    from { opacity: 0.45; transform: scaleY(0.06); }
+    to { opacity: 1; transform: scaleY(1); }
+}
+
+/* Streamlit's progress fill animates when a month or filter changes. */
+[data-testid="stProgressBar"] > div > div {
+    position: relative;
+    overflow: hidden;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--gold-deep), var(--gold), var(--gold-soft)) !important;
+    transition: width 0.9s cubic-bezier(0.2, 0.75, 0.25, 1) !important;
+}
+
+[data-testid="stProgressBar"] > div > div::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 25%, rgba(255, 255, 255, 0.34) 50%, transparent 75%);
+    transform: translateX(-110%);
+    animation: progress-glint 2.8s ease-in-out infinite;
+}
+
+@keyframes progress-glint {
+    0%, 28% { transform: translateX(-110%); }
+    72%, 100% { transform: translateX(110%); }
+}
+
+details[data-testid="stExpander"][open] > div {
+    animation: content-enter 0.3s ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -655,5 +766,16 @@ hr {
 
     [data-testid="stMetricValue"] {
         font-size: 1.15rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
     }
 }
