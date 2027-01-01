@@ -129,8 +129,6 @@ p, label, span, li {
 .title-main {
     position: relative;
     display: table;
-    margin-right: auto;
-    margin-left: auto;
     text-align: center;
     font-family: "Cinzel", serif;
     font-size: clamp(2rem, 2.8vw, 2.9rem);
@@ -196,6 +194,73 @@ section[data-testid="stSidebar"] label,
 section[data-testid="stSidebar"] span,
 section[data-testid="stSidebar"] div {
     color: #f1e8d1 !important;
+}
+
+/* Navigation should read like a compact product menu, with a clear active page. */
+section[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"],
+section[data-testid="stSidebar"] [data-testid="stSidebarNav"] a {
+    border: 1px solid transparent;
+    border-radius: 12px;
+    margin: 0.12rem 0;
+    padding: 0.42rem 0.58rem;
+    transition: background 0.22s ease, border-color 0.22s ease, transform 0.22s ease;
+}
+
+section[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"]:hover,
+section[data-testid="stSidebar"] [data-testid="stSidebarNav"] a:hover {
+    background: rgba(214, 168, 74, 0.1) !important;
+    border-color: rgba(214, 168, 74, 0.28);
+    transform: translateX(3px);
+}
+
+section[data-testid="stSidebar"] [aria-current="page"] {
+    background: linear-gradient(100deg, rgba(214, 168, 74, 0.2), rgba(214, 168, 74, 0.06)) !important;
+    border-color: rgba(214, 168, 74, 0.4) !important;
+    box-shadow: inset 3px 0 0 var(--gold);
+}
+
+/* Bring Streamlit's native page headings into the same visual system. */
+[data-testid="stMain"] h1,
+[data-testid="stMain"] h2,
+[data-testid="stMain"] h3 {
+    text-wrap: balance;
+}
+
+[data-testid="stMain"] h1:not(.title-main):not(.page-title) {
+    width: fit-content;
+    max-width: 100%;
+    padding-bottom: 0.55rem;
+    border-bottom: 1px solid rgba(214, 168, 74, 0.3);
+    text-shadow: 0 8px 28px rgba(214, 168, 74, 0.12);
+}
+
+[data-testid="stMain"] h2,
+[data-testid="stMain"] h3,
+[data-testid="stMain"] h4 {
+    text-shadow: 0 4px 18px rgba(214, 168, 74, 0.1);
+}
+
+[data-testid="stTabs"] [role="tablist"] {
+    gap: 0.35rem;
+    border-bottom: 1px solid rgba(214, 168, 74, 0.24);
+}
+
+[data-testid="stTabs"] button[role="tab"] {
+    border-radius: 10px 10px 0 0;
+    padding: 0.58rem 0.9rem;
+    color: var(--muted) !important;
+    transition: color 0.2s ease, background 0.2s ease;
+}
+
+[data-testid="stTabs"] button[role="tab"]:hover {
+    color: var(--gold-soft) !important;
+    background: rgba(214, 168, 74, 0.08);
+}
+
+[data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
+    color: var(--gold-soft) !important;
+    background: linear-gradient(180deg, rgba(214, 168, 74, 0.14), transparent);
+    box-shadow: inset 0 -2px 0 var(--gold);
 }
 
 [data-testid="stMetric"] {
@@ -300,7 +365,7 @@ section[data-testid="stSidebar"] div {
     color: #1b1305;
     background: linear-gradient(135deg, var(--gold) 0%, var(--gold-soft) 100%);
     box-shadow: 0 8px 18px rgba(214, 168, 74, 0.28);
-    transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+    transition: transform 0.24s cubic-bezier(0.2, 0.75, 0.25, 1), box-shadow 0.24s ease, filter 0.24s ease;
 }
 
 .stButton > button:hover,
@@ -350,6 +415,12 @@ details[data-testid="stExpander"] {
     border-radius: var(--radius);
     background: linear-gradient(170deg, #171717 0%, #111111 100%);
     box-shadow: var(--shadow-sm);
+    transition: border-color 0.24s ease, box-shadow 0.24s ease, transform 0.24s ease;
+}
+
+details[data-testid="stExpander"]:hover {
+    border-color: var(--line-strong);
+    box-shadow: var(--shadow-md), inset 0 0 0 1px rgba(214, 168, 74, 0.08);
 }
 
 details[data-testid="stExpander"] summary {
@@ -443,7 +514,7 @@ details[data-testid="stExpander"] summary {
         linear-gradient(175deg, #151515 0%, #101010 100%);
     box-shadow: var(--shadow-sm), inset 0 0 0 1px rgba(214, 168, 74, 0.08);
     padding: 0.38rem 0.42rem;
-    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    transition: transform 0.32s cubic-bezier(0.2, 0.75, 0.25, 1), box-shadow 0.32s ease, border-color 0.32s ease;
 }
 
 [data-testid="stVegaLiteChart"]::before,
