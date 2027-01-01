@@ -28,6 +28,30 @@
     background-attachment: fixed;
 }
 
+/* Slow ambient lighting gives the dashboard a polished, cinematic feel. */
+.stApp::after {
+    content: "";
+    position: fixed;
+    inset: -18%;
+    z-index: 0;
+    pointer-events: none;
+    background:
+        radial-gradient(ellipse 32% 25% at 18% 28%, rgba(214, 168, 74, 0.09), transparent 72%),
+        radial-gradient(ellipse 27% 34% at 82% 72%, rgba(239, 207, 139, 0.07), transparent 74%);
+    animation: ambient-drift 22s ease-in-out infinite alternate;
+}
+
+.stApp > [data-testid="stAppViewContainer"],
+.stApp > [data-testid="stHeader"] {
+    position: relative;
+    z-index: 1;
+}
+
+@keyframes ambient-drift {
+    from { transform: translate3d(-1.5%, -1%, 0) scale(1); opacity: 0.72; }
+    to { transform: translate3d(1.5%, 1%, 0) scale(1.06); opacity: 1; }
+}
+
 /* Keep Streamlit top controls visible while avoiding a heavy top bar */
 header[data-testid="stHeader"] {
     background: transparent !important;
@@ -103,12 +127,41 @@ p, label, span, li {
 }
 
 .title-main {
+    position: relative;
+    display: table;
+    margin-right: auto;
+    margin-left: auto;
     text-align: center;
     font-family: "Cinzel", serif;
     font-size: clamp(2rem, 2.8vw, 2.9rem);
-    margin: 0.2rem 0 0.12rem 0;
+    margin: 0.2rem auto 0.12rem;
     color: var(--gold-soft) !important;
     text-shadow: 0 0 20px rgba(214, 168, 74, 0.24);
+    animation: title-glow 5s ease-in-out infinite;
+}
+
+.title-main::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: -0.22rem;
+    width: min(68%, 22rem);
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--gold-soft), transparent);
+    transform: translateX(-50%) scaleX(0.62);
+    transform-origin: center;
+    opacity: 0.6;
+    animation: title-line 4s ease-in-out infinite;
+}
+
+@keyframes title-glow {
+    0%, 100% { text-shadow: 0 0 16px rgba(214, 168, 74, 0.18); }
+    50% { text-shadow: 0 0 28px rgba(214, 168, 74, 0.4); }
+}
+
+@keyframes title-line {
+    0%, 100% { transform: translateX(-50%) scaleX(0.62); opacity: 0.42; }
+    50% { transform: translateX(-50%) scaleX(1); opacity: 0.92; }
 }
 
 .subtitle {
@@ -158,7 +211,8 @@ section[data-testid="stSidebar"] div {
     border-radius: var(--radius);
     box-shadow: var(--shadow-sm), inset 0 0 0 1px rgba(214, 168, 74, 0.08);
     padding: 1rem 1.1rem;
-    transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease, filter 0.22s ease;
+    transform-style: preserve-3d;
+    transition: transform 0.32s cubic-bezier(0.2, 0.75, 0.25, 1), box-shadow 0.32s ease, border-color 0.32s ease, filter 0.32s ease;
 }
 
 [data-testid="stMetric"]::before {
@@ -186,7 +240,7 @@ section[data-testid="stSidebar"] div {
 }
 
 [data-testid="stMetric"]:hover {
-    transform: translateY(-4px) scale(1.01);
+    transform: perspective(900px) translateY(-5px) rotateX(1.2deg) scale(1.012);
     border-color: var(--line-strong);
     filter: brightness(1.02);
     box-shadow: var(--shadow-md), 0 0 0 1px rgba(214, 168, 74, 0.24);
@@ -407,9 +461,20 @@ details[data-testid="stExpander"] summary {
 
 [data-testid="stVegaLiteChart"]:hover,
 [data-testid="stPlotlyChart"]:hover {
-    transform: translateY(-2px);
+    transform: perspective(1100px) translateY(-3px) rotateX(0.45deg);
     border-color: var(--line-strong);
     box-shadow: var(--shadow-md), 0 0 0 1px rgba(214, 168, 74, 0.2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
 }
 
 div[data-baseweb="notification"] {
