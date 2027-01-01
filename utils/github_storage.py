@@ -35,6 +35,7 @@ BRANCH = _get_cfg("GITHUB_BRANCH", "main")
 TRANSACTIONS_FILE_PATH = _get_cfg("GITHUB_FILE_PATH", "finance_data.csv")
 SAVINGS_FILE_PATH = _get_cfg("GITHUB_SAVINGS_FILE_PATH", "monthly_savings_data.csv")
 KPI_CACHE_FILE_PATH = _get_cfg("GITHUB_KPI_CACHE_FILE_PATH", "kpi_chart_cache.csv")
+BANK_BALANCE_FILE_PATH = _get_cfg("GITHUB_BANK_BALANCE_FILE_PATH", "monthly_bank_balances.csv")
 
 BASE_CONTENTS_URL = f"https://api.github.com/repos/{OWNER}/{REPO}/contents"
 
@@ -208,6 +209,11 @@ def read_savings_csv():
     return _read_csv_from_path(SAVINGS_FILE_PATH)
 
 
+def read_bank_balance_csv():
+    """Load saved monthly opening and closing bank balances."""
+    return _read_csv_from_path(BANK_BALANCE_FILE_PATH, missing_ok=True)
+
+
 # -----------------------------------------------------------
 # WRITE CSV
 # -----------------------------------------------------------
@@ -302,6 +308,10 @@ def write_csv(df, message="update csv"):
 
 def write_savings_csv(df, message="update monthly savings csv"):
     return _write_csv_to_path(df, SAVINGS_FILE_PATH, message)
+
+
+def write_bank_balance_csv(df, message="update monthly bank balances"):
+    return _write_csv_to_path(df, BANK_BALANCE_FILE_PATH, message)
 
 
 # Add these functions to utils/github_storage.py

@@ -9,7 +9,7 @@ from utils.filter_state import (
     render_date_range_filter,
     reset_filter_button,
 )
-from utils.github_storage import read_csv
+from utils.github_storage import read_bank_balance_csv, read_csv, write_bank_balance_csv
 
 setup_page(page_title="Monthly Spend Summary")
 
@@ -145,27 +145,61 @@ if cached_summary is None:
 summary, category_summary, daily_summary, monthly_trend = cached_summary
 st.subheader(pd.Period(selected_month, freq="M").strftime("%B %Y"))
 
+try:
+    bank_balance_data = read_bank_balance_csv()
+except Exception as exc:
+    bank_balance_data = pd.DataFrame()
+    st.warning(f"Could not load saved bank balances from GitHub: {exc}")
+
+if not bank_balance_data.empty and "month" in bank_balance_data.columns:
+    saved_month = bank_balance_data[
+        bank_balance_data["month"].astype(str) == selected_month
+    ]
+else:
+    saved_month = pd.DataFrame()
+
+saved_start = float(saved_month.iloc[-1]["starting_balance"]) if not saved_month.empty else 0.0
+saved_end = float(saved_month.iloc[-1]["ending_balance"]) if not saved_month.empty else 0.0
+
 with st.container(border=True):
     st.markdown("#### Bank balance expense check")
     st.caption(
         "Enter the balance on the 1st and the balance on the last day of this month. "
         "Estimated expense = starting balance − ending balance."
     )
-    balance_col1, balance_col2, balance_col3 = st.columns(3)
-    starting_balance = balance_col1.number_input(
-        "Balance on 1st",
-        min_value=0.0,
-        step=100.0,
-        key=f"bank_balance_start_{selected_month}",
-    )
-    ending_balance = balance_col2.number_input(
-        "Balance at month end",
-        min_value=0.0,
-        step=100.0,
-        key=f"bank_balance_end_{selected_month}",
-    )
-    balance_expense = starting_balance - ending_balance
-    balance_col3.metric("Estimated expense", fmt_currency(balance_expense))
+    with st.form(f"bank_balance_form_{selected_month}"):
+        balance_col1, balance_col2 = st.columns(2)
+        starting_balance = balance_col1.number_input(
+            "Balance on 1st", min_value=0.0, value=saved_start, step=100.0
+        )
+        ending_balance = balance_col2.number_input(
+            "Balance at month end", min_value=0.0, value=saved_end, step=100.0
+        )
+        save_balances = st.form_submit_button("Save monthly balances")
+
+    if save_balances:
+        bank_balance_data = bank_balance_data.copy()
+        bank_balance_data = bank_balance_data[
+            bank_balance_data.get("month", pd.Series(dtype=str)).astype(str) != selected_month
+        ] if not bank_balance_data.empty else pd.DataFrame()
+        balance_expense = starting_balance - ending_balance
+        saved_row = pd.DataFrame([{
+            "month": selected_month,
+            "starting_balance": starting_balance,
+            "ending_balance": ending_balance,
+            "estimated_expense": balance_expense,
+            "updated_at": pd.Timestamp.now(tz="Asia/Kolkata").strftime("%Y-%m-%d %H:%M:%S"),
+        }])
+        bank_balance_data = pd.concat([bank_balance_data, saved_row], ignore_index=True)
+        try:
+            write_bank_balance_csv(bank_balance_data, f"Save bank balances for {selected_month}")
+            st.success("Monthly balances saved to monthly_bank_balances.csv in GitHub.")
+        except Exception as exc:
+            st.error(f"Could not save monthly balances to GitHub: {exc}")
+    else:
+        balance_expense = saved_start - saved_end
+
+    st.metric("Estimated expense", fmt_currency(balance_expense))
     st.caption(
         "This balance difference does not account for salary, deposits, or transfers during the month."
     )
